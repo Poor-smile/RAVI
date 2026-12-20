@@ -1,24 +1,20 @@
-# لندینگ راوی 2.4.7
+# صفحهٔ دانلود راوی ۲.۴.۱۲
 
-این پوشه صفحهٔ ایستای معرفی و دانلود راوی است. بسته‌های حجیم Windows و DMG مک روی
-هاست دانلود مستقل و ZIPهای مک در GitHub Release نگهداری می‌شوند؛ داخل بستهٔ سایت
-یا هاست اصلی نصب‌کننده قرار نمی‌گیرد.
+[صفحهٔ عمومی](https://ravi.poorsmile.ir/) · [انتشار در گیت‌هاب](https://github.com/Poor-smile/RAVI/releases/tag/v2.4.12) · [گزارش ساخت مک](https://github.com/Poor-smile/RAVI/actions/runs/50617914965)
 
-## فایل‌های دانلود
+این نسخه برای دانلود دستی منتشر شده است. کانال به‌روزرسانی خودکار تغییر نکرده است.
+ویندوز بدون Authenticode و هر دو معماری مک بدون Developer ID و notarization هستند.
+فایل‌های زیر از هر دو میزبان دریافت و با SHA-256 بررسی شدند.
 
-- [Windows x64 — 122.4 MB](https://dl2.gptt.ir/raavi/stable/2.4.7/Raavi-Setup-2.4.7-x64.exe)
-  SHA-256: `3cdf4498286bfb16d31363039cc57ba94c37a2467e1d5e4f167e9b54b6f87b36`
-- [macOS Apple Silicon · arm64 — 156.9 MB](https://dl2.gptt.ir/raavi/stable/2.4.7/Raavi-2.4.7-macOS-arm64-unsigned.dmg) · [ZIP](https://github.com/Poor-smile/RAVI/releases/download/v2.4.7/Raavi-2.4.7-macOS-arm64-unsigned.zip)
-  SHA-256: `0eced859e64c7a634ffaa46da9b589ef861c555c5882f39f564fdf9837e76fd9`
-- [macOS Intel · x64 — 161.8 MB](https://dl2.gptt.ir/raavi/stable/2.4.7/Raavi-2.4.7-macOS-x64-unsigned.dmg) · [ZIP](https://github.com/Poor-smile/RAVI/releases/download/v2.4.7/Raavi-2.4.7-macOS-x64-unsigned.zip)
-  SHA-256: `f860daa670eea0c2b1d5133cabec6999be3a761adebd268ec16ba2620a23a7f0`
-
-[GitHub Release و گزارش ساخت](https://github.com/Poor-smile/RAVI/releases/tag/v2.4.7) · [SHA-256 مک](https://github.com/Poor-smile/RAVI/releases/download/v2.4.7/Raavi-2.4.7-macOS-SHA256SUMS.txt)
-
-Windows امضای Authenticode ندارد؛ macOS بدون Developer ID و notarization با پسوند
-`unsigned` ارائه می‌شود. Ed25519 به‌روزرسان، امضای Windows یا اپل نیست. ۳۵ آزمون updater موفق‌اند. این نسخه همان قابلیت‌های ۲.۴.۶ را برای آزمون ارتقا دارد؛ نصب روی دستگاه کاربر هنوز تأیید نشده است.
-[گزارش اعتبارسنجی](https://github.com/Poor-smile/RAVI/blob/main/docs/RELEASE_EXECUTION_2.4.7_FA.md). Linux
-برای نسخهٔ 2.4.7 ارائه نشده و دکمهٔ آن غیرفعال است.
+- [Raavi-2.4.12-macOS-arm64-build-report.txt](https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-2.4.12-macOS-arm64-build-report.txt) — 258 bytes — `4dcb6f645a1554c9b1bfb2c0de69bd014220ec5275a121bd14cfce0a60f73ab1`
+- [Raavi-2.4.12-macOS-arm64-unsigned.dmg](https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-2.4.12-macOS-arm64-unsigned.dmg) — 156856441 bytes — `15f1a84333abcd30f5338d85ea43c756889a75418c60193ac3e163550fd6b8c1`
+- [Raavi-2.4.12-macOS-arm64-unsigned.zip](https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-2.4.12-macOS-arm64-unsigned.zip) — 156038711 bytes — `d11f26df052ac0e010a91e60097c395ade6f9e622e4c3e151f16a77e4abe1a88`
+- [Raavi-2.4.12-macOS-SHA256SUMS.txt](https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-2.4.12-macOS-SHA256SUMS.txt) — 412 bytes — `cc1655473a7dbac0e08039b17964726443197aeec4bcda958fb34cb79c378a99`
+- [Raavi-2.4.12-macOS-x64-build-report.txt](https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-2.4.12-macOS-x64-build-report.txt) — 259 bytes — `53eb39822b9c8eed43ca714a6075e26917fe69428ee4f9bd7d035a3dd9924fa7`
+- [Raavi-2.4.12-macOS-x64-unsigned.dmg](https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-2.4.12-macOS-x64-unsigned.dmg) — 161769828 bytes — `c73b95cffd8046179fe62d66088b3e49aa006f9dbc39ed4ee2937e1fc73668d4`
+- [Raavi-2.4.12-macOS-x64-unsigned.zip](https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-2.4.12-macOS-x64-unsigned.zip) — 161013134 bytes — `643a439403318baac25acf783ab3b4ac65f977c141c58a9af4b02106399ce07d`
+- [Raavi-Setup-2.4.12-x64.exe](https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-Setup-2.4.12-x64.exe) — 122419293 bytes — `3dc942bc57c5313e796167a22125741f18933cb016dc2fdee25f8989fc664933`
+- [Raavi-Setup-2.4.12-x64.exe.sha256](https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-Setup-2.4.12-x64.exe.sha256) — 94 bytes — `b1343f25949242fff9bdeb49f6124888eb15f0d57032e93a8b1ed19de9cfedcb`
 
 ## بارگذاری روی هاست
 
