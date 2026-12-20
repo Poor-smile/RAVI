@@ -223,15 +223,17 @@ async function assertGesturesOnEditorMode(
     });
     await expect(toolbar).toBeHidden();
 
+    const visibleSyntax = editor.locator(".cm-live-syntax-is-visible");
+    const beforeDrag = await visibleSyntax.allTextContents();
     await page.mouse.move(crossStart.start.x, crossStart.start.y);
     await page.mouse.down();
     await page.mouse.move(crossEnd.end.x, crossEnd.end.y, { steps: 12 });
     // A real user often pauses to inspect the boundary before releasing. The
-    // toolbar must not mount and the active source block must not jump during
+    // toolbar must not mount and the visible syntax must not change during
     // that pause.
     await page.waitForTimeout(650);
     await expect(toolbar).toBeHidden();
-    await expect(line).toHaveClass(/cm-live-syntax-is-visible/u);
+    expect(await visibleSyntax.allTextContents()).toEqual(beforeDrag);
     await expect(destination).not.toHaveClass(/cm-live-syntax-is-visible/u);
     await page.mouse.up();
 

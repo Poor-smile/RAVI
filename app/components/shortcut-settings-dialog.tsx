@@ -26,6 +26,8 @@ import {
   type LucideIcon,
 } from "@/app/icons/material-symbols";
 import Image from "next/image";
+import { WritingSettings } from "./writing-settings";
+import type { WritingPreferences } from "../settings/writing-preferences";
 import {
   type KeyboardEvent,
   type CSSProperties,
@@ -225,7 +227,7 @@ function SettingsHeading({
         </h2>
         <p id="shortcut-settings-description">{category.description}</p>
       </div>
-      {category.id !== "editing" && category.id !== "shortcuts" && (
+      {category.id !== "shortcuts" && (
         <p className="shortcut-settings-autosave">
           ذخیرهٔ خودکار روی این دستگاه
         </p>
@@ -240,6 +242,9 @@ export function ShortcutSettingsDialog({
   environment,
   codeViewPreferences,
   onCodeViewPreferencesChange,
+  writingPreferences,
+  onWritingPreferencesChange,
+  dark,
   appearancePreferences,
   onAppearancePreferencesChange,
   generalPreferences,
@@ -281,6 +286,9 @@ export function ShortcutSettingsDialog({
   environment: CommandEnvironment;
   codeViewPreferences: CodeViewPreferences;
   onCodeViewPreferencesChange: (preferences: CodeViewPreferences) => void;
+  writingPreferences: WritingPreferences;
+  onWritingPreferencesChange: (preferences: WritingPreferences) => void;
+  dark: boolean;
   appearancePreferences: AppearancePreferences;
   onAppearancePreferencesChange: (preferences: AppearancePreferences) => void;
   generalPreferences: GeneralPreferences;
@@ -2074,6 +2082,12 @@ export function ShortcutSettingsDialog({
               </section>
             </div>
           ) : categoryId === "editing" ? (
+            <>
+            <WritingSettings
+              preferences={writingPreferences}
+              onChange={onWritingPreferencesChange}
+              dark={dark}
+            />
             <section
               className="code-view-settings-card"
               aria-labelledby="editing-tools-settings-title"
@@ -2084,40 +2098,6 @@ export function ShortcutSettingsDialog({
                 </strong>
               </div>
               <div className="code-view-settings-controls">
-                <div className="code-view-settings-row">
-                  <div>
-                    <strong id="contextual-hints-settings-title">
-                      راهنمای کلیدهای بلاک فعال
-                    </strong>
-                    <p>
-                      میان‌برهای معتبر همان وضعیت را با یک ردیف بسیار فشرده زیر
-                      بلاک فعال نشان می‌دهد.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="settings-switch"
-                    role="switch"
-                    aria-label="راهنمای کلیدهای بلاک فعال"
-                    aria-checked={codeViewPreferences.contextualHintsVisible}
-                    onClick={() =>
-                      onCodeViewPreferencesChange({
-                        ...codeViewPreferences,
-                        contextualHintsVisible:
-                          !codeViewPreferences.contextualHintsVisible,
-                      })
-                    }
-                  >
-                    <strong>
-                      {codeViewPreferences.contextualHintsVisible
-                        ? "فعال"
-                        : "غیرفعال"}
-                    </strong>
-                    <span className="settings-switch-track" aria-hidden="true">
-                      <span />
-                    </span>
-                  </button>
-                </div>
                 <div className="code-view-settings-row">
                   <div>
                     <strong id="code-toolbar-settings-title">
@@ -2198,6 +2178,7 @@ export function ShortcutSettingsDialog({
                 </p>
               </div>
             </section>
+            </>
           ) : categoryId === "shortcuts" ? (
             <SettingsShortcutSections environment={environment} />
           ) : (

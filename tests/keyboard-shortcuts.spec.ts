@@ -122,34 +122,12 @@ function resolveOnly(
 }
 
 test.describe("command resolver", () => {
-  test("documents structural shortcuts for Windows/Linux and macOS from one model", () => {
-    const blockSection = SHORTCUT_GUIDE_SECTIONS.find(
-      (section) => section.id === "blocks",
-    );
-    const insertAfter = blockSection?.items.find(
-      (item) => item.id === "block-insert-after",
-    );
-    const duplicate = blockSection?.items.find(
-      (item) => item.id === "block-duplicate",
-    );
-    const listItemReorder = blockSection?.items.find(
-      (item) => item.id === "list-item-reorder",
-    );
-    expect(insertAfter).toBeDefined();
-    expect(duplicate).toBeDefined();
-    expect(listItemReorder).toBeDefined();
-    expect(listItemReorder?.keys).toHaveLength(2);
-    expect(listItemReorder?.context).toContain("List Block");
-    expect(formatBinding(insertAfter!.keys[0].binding, "windows")).toBe(
-      "Ctrl+Enter",
-    );
-    expect(formatBinding(insertAfter!.keys[0].binding, "linux")).toBe(
-      "Ctrl+Enter",
-    );
-    expect(formatBinding(insertAfter!.keys[0].binding, "mac")).toBe(
-      "⌘+Enter",
-    );
-    expect(formatBinding(duplicate!.keys[0].binding, "mac")).toBe("⌘+D");
+  test("documents line editing and slash insertion without structural commands", () => {
+    const items = SHORTCUT_GUIDE_SECTIONS.flatMap(section => section.items);
+    for (const id of ["block-insert-after", "block-duplicate", "block-reorder", "list-item-reorder"]) {
+      expect(items.find(item => item.id === id)).toBeUndefined();
+    }
+    expect(items.find(item => item.id === "slash-open")?.context).toBe("ابتدای هر خط خالی");
     expect(shortcutPlatformLabel(windowsWeb)).toBe("Windows / Linux");
     expect(shortcutPlatformLabel(macWeb)).toBe("macOS");
   });
@@ -797,16 +775,16 @@ test.describe("Electron keyboard integration", () => {
       });
       await expect(shortcutDialog).toBeVisible();
       await expect(
-        shortcutDialog.getByText("Enter با Ctrl/Cmd+Enter یکی نیست", {
+        shortcutDialog.getByText("خط جدید با Enter، درج با /", {
           exact: true,
         }),
       ).toBeVisible();
       await expect(
         shortcutDialog.locator('[data-shortcut-guide-id="block-insert-after"]'),
-      ).toContainText("Ctrl");
+      ).toHaveCount(0);
       await expect(
         shortcutDialog.locator('[data-shortcut-guide-id="block-enter"]'),
-      ).toContainText("داخل همان بلاک");
+      ).toContainText("خط تازه");
       await expect(
         shortcutDialog.locator('[data-shortcut-guide-id="list-soft-break"]'),
       ).toContainText("Shift");
@@ -815,7 +793,7 @@ test.describe("Electron keyboard integration", () => {
       ).toContainText("Tab");
       await expect(
         shortcutDialog.locator('[data-shortcut-guide-id="list-item-reorder"]'),
-      ).toContainText("Alt+↓");
+      ).toHaveCount(0);
       await expect(
         shortcutDialog.getByText("با انتخاب متن در ویرایشگر", { exact: true }),
       ).toBeVisible();
@@ -832,7 +810,7 @@ test.describe("Electron keyboard integration", () => {
       await expect(shortcutSettings).toBeVisible();
       await expect(
         shortcutSettings.locator('[data-settings-shortcut-id="block-duplicate"]'),
-      ).toContainText("Ctrl");
+      ).toHaveCount(0);
       await expect(window.locator(".topbar")).toHaveAttribute("inert", "");
 
       await shortcutSettings

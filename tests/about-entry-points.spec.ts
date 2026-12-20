@@ -38,9 +38,8 @@ for (const width of [1280, 1024]) {
       await expect(dialog.locator("#about-modal-title")).toBeFocused();
       await expect(dialog.getByText(packageMetadata.version, { exact: true })).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath("about.png"), animations: "disabled" });
-      const currentRelease = dialog.locator("article[aria-current='true']");
-      await expect(currentRelease).toContainText(`v${packageMetadata.version}`);
-      await expect(currentRelease.getByText(/انتخاب هم‌وزن Word و PDF/)).toBeVisible();
+      await dialog.locator("summary").filter({ hasText: "تغییرات منتشرنشده" }).click();
+      await expect(dialog.getByText(/انتخاب هم‌وزن Word و PDF/)).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
       await expect(brand).toBeFocused();

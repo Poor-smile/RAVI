@@ -2,7 +2,6 @@ export type CodeViewLineDirection = "auto" | "rtl" | "ltr";
 
 export type CodeViewPreferences = {
   toolbarVisible: boolean;
-  contextualHintsVisible: boolean;
   lineDirection: CodeViewLineDirection;
 };
 
@@ -11,7 +10,6 @@ export const CODE_VIEW_PREFERENCES_STORAGE_KEY =
 
 export const DEFAULT_CODE_VIEW_PREFERENCES: CodeViewPreferences = {
   toolbarVisible: true,
-  contextualHintsVisible: true,
   lineDirection: "auto",
 };
 
@@ -36,10 +34,6 @@ export function parseCodeViewPreferences(
         typeof parsed.toolbarVisible === "boolean"
           ? parsed.toolbarVisible
           : DEFAULT_CODE_VIEW_PREFERENCES.toolbarVisible,
-      contextualHintsVisible:
-        typeof parsed.contextualHintsVisible === "boolean"
-          ? parsed.contextualHintsVisible
-          : DEFAULT_CODE_VIEW_PREFERENCES.contextualHintsVisible,
       lineDirection: isCodeViewLineDirection(parsed.lineDirection)
         ? parsed.lineDirection
         : DEFAULT_CODE_VIEW_PREFERENCES.lineDirection,

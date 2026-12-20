@@ -52,10 +52,28 @@ export function useReadingMaterialization(article: RefObject<HTMLElement | null>
       if (range) flushSync(() => window.dispatchEvent(new CustomEvent(MATERIALIZE, { detail: range })));
     };
     const selectAll = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "a") return;
+      if (event.defaultPrevented || event.isComposing || event.shiftKey || event.altKey ||
+          !(event.ctrlKey || event.metaKey) ||
+          (event.code !== "KeyA" && event.key.toLowerCase() !== "a")) return;
       const target = event.target;
-      if (!(target instanceof Node) || (!article.current?.contains(target) && !article.current?.contains(window.getSelection()?.anchorNode ?? null))) return;
+      const root = article.current;
+      if (!root || !(target instanceof Element) ||
+          target.closest("input,textarea,select,[contenteditable=true],[role=dialog]")) return;
+      const reading = root.closest(".workspace--reading");
+      if (!root.contains(target) && target !== reading &&
+          !(reading && target === document.body)) return;
+      event.preventDefault();
       flushSync(() => { onSelectAll(); window.dispatchEvent(new CustomEvent(MATERIALIZE, { detail: null })); });
+      const first = root.querySelector(":scope > :not(.reading-document-kicker,.progressive-render-status)");
+      const status = root.querySelector(":scope > .progressive-render-status");
+      if (!first) return;
+      const range = document.createRange();
+      range.selectNodeContents(root);
+      range.setStartBefore(first);
+      if (status) range.setEndBefore(status);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
     };
     document.addEventListener("selectionchange", selectionChanged);
     document.addEventListener("copy", copy, true);

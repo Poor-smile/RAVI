@@ -424,25 +424,24 @@ test.describe("ابزارهای contextual ویرایش", () => {
     expect(await selectedTextFromClipboard(page)).toBe("راوی");
   });
 
-  test("opens the active-line block menu and lightweight table/image helpers", async ({ page }) => {
+  test("opens the slash menu and lightweight table/image helpers", async ({ page }) => {
     const editor = await writingEditor(page);
     await editor.fill("یک بند ساده");
     await editor.focus();
-    await page.keyboard.press("Home");
-    const trigger = page.locator(".writing-block-type-trigger");
-    await expect(trigger).toHaveAttribute("aria-label", "بازکردن منوی ساختار خط فعال");
-    await trigger.click();
-    const blockMenu = page.getByRole("menu", { name: "نوع بلوک" });
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("/");
+    const blockMenu = page.getByRole("menu", { name: "درج با /" });
     await expect(blockMenu).toBeVisible();
-    await expect(blockMenu.getByRole("menuitemradio")).toHaveCount(15);
+    await expect(blockMenu.getByRole("menuitem")).toHaveCount(15);
     await expect(
-      blockMenu.getByRole("menuitemradio", { name: "جداکننده" }),
+      blockMenu.getByRole("menuitem", { name: "جداکننده" }),
     ).toBeVisible();
     await page.screenshot({
       path: ".artifacts/divider-block-menu.png",
       fullPage: false,
     });
-    await blockMenu.getByRole("menuitemradio", { name: "جدول" }).click();
+    await blockMenu.getByRole("menuitem", { name: "جدول" }).click();
     const table = page.getByRole("dialog", { name: "جدول" });
     const tableGrid = table.getByRole("grid", {
       name: "انتخاب تعداد ستون و ردیف جدول",
@@ -457,10 +456,11 @@ test.describe("ابزارهای contextual ویرایش", () => {
 
     await editor.focus();
     await page.keyboard.press("Control+End");
-    await trigger.click();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("/");
     await page
-      .getByRole("menu", { name: "نوع بلوک" })
-      .getByRole("menuitemradio", { name: "تصویر" })
+      .getByRole("menu", { name: "درج با /" })
+      .getByRole("menuitem", { name: "تصویر" })
       .click();
     const image = page.getByRole("dialog", { name: "تصویر" });
     await expect(image.getByRole("button", { name: "انتخاب فایل" })).toBeVisible();
@@ -468,26 +468,26 @@ test.describe("ابزارهای contextual ویرایش", () => {
     await expect(page.getByRole("dialog", { name: "افزودن تصویر" })).toHaveCount(0);
   });
 
-  test("keeps one block-only slash menu open for Persian and English queries", async ({ page }) => {
+  test("keeps one slash menu open for Persian and English queries", async ({ page }) => {
     const editor = await writingEditor(page);
     await editor.fill("");
     await editor.focus();
     await page.keyboard.type("/");
-    const slash = page.getByRole("menu", { name: "نوع بلوک" });
+    const slash = page.getByRole("menu", { name: "درج با /" });
     await expect(slash).toBeVisible();
-    await expect(slash.getByRole("menuitemradio")).toHaveCount(15);
-    await expect(slash.getByRole("menuitemradio", { name: "بلوک کد" })).toBeVisible();
-    await expect(slash.getByRole("menuitemradio", { name: "فرمول" })).toBeVisible();
+    await expect(slash.getByRole("menuitem")).toHaveCount(15);
+    await expect(slash.getByRole("menuitem", { name: "بلوک کد" })).toBeVisible();
+    await expect(slash.getByRole("menuitem", { name: "فرمول" })).toBeVisible();
 
     await page.keyboard.type("tbl");
     await expect(slash).toBeVisible();
-    await expect(slash.getByRole("menuitemradio")).toHaveCount(1);
-    await expect(slash.getByRole("menuitemradio", { name: "جدول" })).toBeVisible();
+    await expect(slash.getByRole("menuitem")).toHaveCount(1);
+    await expect(slash.getByRole("menuitem", { name: "جدول" })).toBeVisible();
     await page.keyboard.press("Escape");
     await editor.fill("");
     await page.keyboard.type("/تصویر");
     await expect(slash).toBeVisible();
-    await expect(slash.getByRole("menuitemradio", { name: "تصویر" })).toBeVisible();
+    await expect(slash.getByRole("menuitem", { name: "تصویر" })).toBeVisible();
 
     await page.keyboard.press("Escape");
     await editor.fill("متن");
@@ -508,12 +508,6 @@ test.describe("ابزارهای contextual ویرایش", () => {
     await expect(formulaStudio).toBeHidden();
     expect(await markdownFromClipboard(page)).toBe("");
 
-    await page.setViewportSize({ width: 375, height: 760 });
-    await expect(page.locator('.mobile-tabs')).toHaveCount(0);
-    await expect(editor).toBeVisible();
-    await expect(page.locator('.editor-mode-switcher button[aria-pressed="true"]'))
-      .toHaveAttribute("aria-label", "ویرایش روان");
-    expect(await markdownFromClipboard(page)).toBe("");
   });
 
   test("inserts a portable divider with its registered shortcut", async ({ page }) => {

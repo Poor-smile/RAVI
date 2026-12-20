@@ -113,14 +113,6 @@
     box-shadow: none;
   }
 
-  .app-shell.is-new-ui:not(.is-reading)
-    .workspace[data-workspace-screen="writing"]:not(:has(.cm-editor.cm-focused)):not(:has(.markdown-code-editor[data-table-block-active="true"])):not(:has(.writing-block-gutter:focus-within)):not(:has(.editor-block-menu))
-    .writing-block-gutter {
-    visibility: hidden;
-    opacity: 0;
-    pointer-events: none;
-  }
-
   .app-shell.is-new-ui:not(.is-reading) .sidebar-pane-header {
     width: 100%;
     height: 52px;
@@ -204,7 +196,7 @@
     .library-section-title
     > span
     > svg,
-  .app-shell.is-new-ui:not(.is-reading) .library-tab-actions > small {
+.app-shell.is-new-ui:not(.is-reading) .library-tab-actions > small {
     display: none;
   }
 
@@ -1485,7 +1477,7 @@ button.document-identity[aria-expanded="true"] {
 }
 
 .save-error-banner__content strong,
-.save-error-banner__content > span {
+  .save-error-banner__content > span {
   width: min(340px, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1507,7 +1499,7 @@ button.document-identity[aria-expanded="true"] {
 }
 
 .save-error-banner__retry,
-.save-error-banner__dismiss {
+  .save-error-banner__dismiss {
   appearance: none;
   padding: 0;
   color: var(--error);
@@ -3029,7 +3021,7 @@ button.document-identity[aria-expanded="true"] {
 }
 
 .editor-tool-menu,
-.editor-block-menu,
+.editor-slash-menu,
 .editor-helper-popover {
   z-index: 80;
   color: var(--ink-950);
@@ -3065,7 +3057,7 @@ button.document-identity[aria-expanded="true"] {
 }
 
 .format-tools .editor-tool-menu button,
-.editor-block-menu button {
+.editor-slash-menu button {
   width: 100%;
   min-height: 36px;
   height: auto;
@@ -3084,8 +3076,8 @@ button.document-identity[aria-expanded="true"] {
 }
 
 .format-tools .editor-tool-menu button:hover,
-.editor-block-menu button:hover,
-.editor-block-menu button[aria-checked="true"] {
+.editor-slash-menu button:hover,
+.editor-slash-menu button[aria-checked="true"] {
   color: var(--proof-blue-dark);
   background: var(--proof-blue-soft);
 }
@@ -3100,7 +3092,7 @@ button.document-identity[aria-expanded="true"] {
   text-align: center;
 }
 
-.editor-block-menu {
+.editor-slash-menu {
   position: fixed;
   width: 320px;
   height: 506px;
@@ -3249,11 +3241,11 @@ html[data-theme="dark"]
   font-size: 10px;
 }
 
-.editor-block-menu.is-slash {
+.editor-slash-menu.is-slash {
   height: auto;
 }
 
-.editor-block-menu-options {
+.editor-slash-menu-options {
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -3263,7 +3255,7 @@ html[data-theme="dark"]
   scrollbar-gutter: stable;
 }
 
-.editor-block-menu .editor-block-menu-options > button {
+.editor-slash-menu .editor-slash-menu-options > button {
   height: 36px;
   min-height: 36px;
   gap: 8px;
@@ -3274,7 +3266,7 @@ html[data-theme="dark"]
   line-height: 18px;
 }
 
-.editor-block-menu .editor-block-menu-options > button > small {
+.editor-slash-menu .editor-slash-menu-options > button > small {
   margin-inline-start: auto;
   color: var(--ink-500);
   font-family: var(--font-mono);
@@ -3283,7 +3275,7 @@ html[data-theme="dark"]
   direction: ltr;
 }
 
-.editor-block-menu-empty {
+.editor-slash-menu-empty {
   min-height: 72px;
   margin: 0;
   display: grid;
@@ -3292,51 +3284,19 @@ html[data-theme="dark"]
   font-size: var(--type-ui-label);
 }
 
-.editor-block-menu .editor-block-menu-options > button:focus-visible {
+.editor-slash-menu .editor-slash-menu-options > button:focus-visible {
   color: var(--proof-blue-dark);
   background: var(--proof-blue-soft);
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
-.editor-block-menu-divider {
+.editor-slash-menu-divider {
   width: 304px;
   height: 1px;
   min-height: 1px;
   margin-inline: 4px;
   background: var(--rule);
-}
-
-.markdown-code-editor .cm-block-menu-gutter {
-  width: 30px;
-  min-width: 30px;
-}
-
-.cm-block-menu-trigger {
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  color: var(--ink-500);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  font-size: 0;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.cm-block-menu-trigger::before {
-  content: "+";
-  font-size: 18px;
-}
-
-.cm-block-menu-trigger:hover,
-.cm-block-menu-trigger:focus-visible {
-  color: var(--proof-blue-dark);
-  background: var(--proof-blue-soft);
-  border-color: color-mix(in srgb, var(--proof-blue) 30%, var(--rule));
 }
 
 .editor-helper-popover {
@@ -4334,10 +4294,6 @@ html[data-theme="dark"]
   background: var(--editor-surface-bg);
 }
 
-.writing-block-gutter {
-  display: none;
-}
-
 .markdown-code-editor .cm-editor {
   height: 100%;
   color: var(--ink-900);
@@ -4464,7 +4420,7 @@ html[data-theme="dark"]
 }
 
 .raavi-find-control,
-.raavi-find-option {
+  .raavi-find-option {
   flex: none;
   height: 36px;
   min-height: 36px;
@@ -5599,7 +5555,7 @@ html[data-theme="dark"]
 }
 
 .markdown-body th,
-.markdown-body td {
+  .markdown-body td {
   min-width: 9ch;
   padding: 11px 14px;
   border-bottom: 1px solid var(--rule);
@@ -6261,7 +6217,7 @@ html[data-theme="dark"]
 }
 
 .about-release-heading,
-.about-release-list summary {
+  .about-release-list summary {
   min-height: 38px;
   display: flex;
   align-items: center;
@@ -8151,7 +8107,7 @@ html[data-theme="dark"]
 }
 
 .backup-provider-connect,
-.backup-drive-secondary-action {
+  .backup-drive-secondary-action {
   min-height: 44px;
   padding: 0 14px;
   display: inline-flex;
@@ -8274,11 +8230,11 @@ html[data-theme="dark"]
 }
 
 .backup-restore-primary,
-.backup-restore-secondary,
-.backup-restore-empty > button,
-.backup-restore-error > button,
-.backup-restore-success-actions > button,
-.backup-restore-selection-bar > button {
+  .backup-restore-secondary,
+  .backup-restore-empty > button,
+  .backup-restore-error > button,
+  .backup-restore-success-actions > button,
+  .backup-restore-selection-bar > button {
   min-height: 40px;
   padding-inline: 13px;
   display: inline-flex;
@@ -8731,7 +8687,7 @@ html[data-theme="dark"]
 }
 
 .privacy-data-action,
-.privacy-action-confirm > button {
+  .privacy-action-confirm > button {
   min-width: 116px;
   min-height: 36px;
   padding-inline: 16px;
@@ -9527,7 +9483,7 @@ html[data-theme="dark"]
 }
 
 .code-view-settings-row,
-.code-view-settings-direction {
+  .code-view-settings-direction {
   width: 100%;
   height: 64px;
   padding-block: 8px;
@@ -13475,8 +13431,8 @@ html[data-theme="dark"]
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
       [type="color"]
     ):not([type="file"]):not(.visually-hidden),
-  select,
-  textarea {
+select,
+textarea {
     min-height: 44px;
   }
 
@@ -14172,7 +14128,7 @@ html body .app-shell :is(
 }
 
 .file-explorer-pin,
-.file-explorer-action {
+  .file-explorer-action {
   width: 32px;
   height: 32px;
   flex: none;
@@ -16571,7 +16527,7 @@ html[data-motion="reduced"] *::after {
 }
 
 .cm-rich-table th,
-.cm-rich-table td {
+  .cm-rich-table td {
   max-width: 32ch;
   height: 40px;
   padding: 0;
@@ -17073,7 +17029,7 @@ html[data-motion="reduced"] *::after {
       .reading-listen-trigger,
       .reading-header-tools-toggle
     ):hover,
-  .app-shell.is-new-ui.is-reading .reading-header-tools-toggle[aria-expanded="true"] {
+.app-shell.is-new-ui.is-reading .reading-header-tools-toggle[aria-expanded="true"] {
     color: var(--proof-blue-dark);
     background: var(--paper-200);
   }
@@ -17237,7 +17193,7 @@ html[data-motion="reduced"] *::after {
 .app-shell.is-new-ui.is-reading .markdown-body[data-raavi-frontmatter]
     > .reading-document-kicker
     + hr,
-  .app-shell.is-new-ui.is-reading .markdown-body[data-raavi-frontmatter]
+.app-shell.is-new-ui.is-reading .markdown-body[data-raavi-frontmatter]
     > .reading-document-kicker
     + hr
     + h2 {
@@ -17404,7 +17360,7 @@ html[data-theme="dark"] .app-shell.is-new-ui.is-reading
     .workspace[data-workspace-screen="reading"]
     .markdown-body
     > h1,
-  html[data-theme="dark"] .app-shell.is-new-ui.is-reading
+html[data-theme="dark"] .app-shell.is-new-ui.is-reading
     .workspace[data-workspace-screen="reading"]
     .markdown-body
     > blockquote {
@@ -18158,19 +18114,18 @@ html[data-theme="dark"] .app-shell.is-new-ui.is-reading
     overflow: visible;
   }
 
-  .editor-primary-tools > button,
-  .cm-block-menu-trigger {
+  .editor-primary-tools > button {
     width: 44px;
     min-width: 44px;
     height: 44px;
   }
 
   .format-tools .editor-tool-menu button,
-  .editor-block-menu button,
-  .editor-helper-heading > button,
-  .editor-helper-popover form > button,
-  .editor-helper-actions button,
-  .editor-mini-action {
+.editor-slash-menu button,
+.editor-helper-heading > button,
+.editor-helper-popover form > button,
+.editor-helper-actions button,
+.editor-mini-action {
     width: 44px;
     min-width: 44px;
     min-height: 44px;
@@ -19126,7 +19081,7 @@ html body .app-shell .titlebar-command-shortcut {
   }
 
   .launch-recent-open,
-  .launch-recent-extension {
+    .launch-recent-extension {
     min-height: 30px;
     padding: 7px 10px;
     display: inline-flex;
@@ -19524,247 +19479,14 @@ html[data-theme="dark"] .is-new-ui .library-panel.sidebar-shell,
     box-shadow: inset 0 0 0 1px var(--focus-ring);
   }
 
-.is-new-ui .workspace[data-workspace-screen="writing"] .markdown-code-editor .cm-editor:has(.cm-rich-block:focus-within) .cm-activeLine:not(.cm-structural-block-selected) {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .markdown-code-editor .cm-line.cm-activeLine:not(.cm-live-empty-block):not(.cm-live-heading) {
-    min-height: 62px;
-    padding-block: 14px;
-    font-size: 16px;
-    line-height: 34px;
-  }
-
-/* W14 · Block Selected — a structural state, separate from text selection. */
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .markdown-code-editor .cm-line.cm-structural-block-selected {
-    color: var(--ink-950);
-    background: var(--proof-blue-soft) !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .markdown-code-editor .cm-line.cm-structural-block-selected::after {
-    content: "";
-    position: absolute;
-    z-index: 2;
-    inset: 0;
-    border-inline: 1px solid var(--proof-blue);
-    pointer-events: none;
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .markdown-code-editor .cm-line.cm-structural-block-selected.is-block-selection-first {
-    border-start-start-radius: var(--radius-action) !important;
-    border-start-end-radius: var(--radius-action) !important;
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .markdown-code-editor .cm-line.cm-structural-block-selected.is-block-selection-first::after {
-    border-block-start: 1px solid var(--proof-blue);
-    border-start-start-radius: var(--radius-action);
-    border-start-end-radius: var(--radius-action);
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .markdown-code-editor .cm-line.cm-structural-block-selected.is-block-selection-last {
-    border-end-start-radius: var(--radius-action) !important;
-    border-end-end-radius: var(--radius-action) !important;
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .markdown-code-editor .cm-line.cm-structural-block-selected.is-block-selection-last::after {
-    border-block-end: 1px solid var(--proof-blue);
-    border-end-start-radius: var(--radius-action);
-    border-end-end-radius: var(--radius-action);
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .markdown-code-editor .cm-line.cm-structural-block-selected.is-block-selection-first.is-block-selection-last:not(.cm-live-empty-block):not(.cm-live-heading) {
-    min-height: 62px;
-    padding-block: 14px;
-    font-size: 16px;
-    line-height: 34px;
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .writing-block-gutter[data-block-selected="true"] .writing-block-drag-handle {
-    color: var(--proof-blue);
-    background: var(--proof-blue-soft);
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .writing-block-drop-indicator {
-    position: absolute;
-    z-index: 18;
-    top: var(--writing-drop-indicator-top, 0);
-    inset-inline: 0;
-    width: 100%;
-    height: 8px;
-    pointer-events: none;
-    transform: translateY(-4px);
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .writing-block-drop-indicator::before {
-    content: "";
-    position: absolute;
-    inset-inline: 0;
-    top: 3px;
-    height: 2px;
-    background: var(--proof-blue);
-    border-radius: var(--radius-pill);
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .writing-block-drop-indicator[data-drag-scope="list-item"]::before {
-    inset-inline: 24px;
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .writing-block-drop-indicator[hidden] {
-    display: none;
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .markdown-code-editor .cm-live-empty-block.cm-live-syntax-is-visible {
-    height: 62px;
-    min-height: 62px;
-    margin-block-start: 2px;
-    padding-block: 14px;
-    font-size: 16px;
-    line-height: 34px;
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .markdown-code-editor .cm-live-empty-block.cm-live-syntax-is-visible::before {
-    content: "برای نوشتن تایپ کنید؛ برای انتخاب نوع بلاک / را بزنید";
-    position: absolute;
-    inset-block-start: 14px;
-    inset-inline: 14px;
-    min-width: 0;
-    overflow: hidden;
-    color: var(--ink-700);
-    font-size: 16px;
-    line-height: 34px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    direction: rtl;
-    text-align: right;
-    pointer-events: none;
-  }
-
-.is-new-ui .markdown-code-editor .cm-contextual-shortcut-hint {
-    width: calc(100% - 28px);
-    min-height: 20px;
-    margin: 4px 14px 8px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 2px 7px;
-    color: var(--ink-700);
-    background: transparent;
-    border: 0;
-    font-family: inherit;
-    font-size: 9px;
-    font-weight: 400;
-    line-height: 16px;
-    text-align: right;
-    unicode-bidi: plaintext;
-  }
-
-.is-new-ui .markdown-code-editor .cm-contextual-shortcut-entry {
-    min-width: 0;
-    display: inline-flex;
-    align-items: baseline;
-    gap: 3px;
-    white-space: nowrap;
-  }
-
-.is-new-ui .markdown-code-editor .cm-contextual-shortcut-entry kbd {
-    min-width: 0;
-    padding: 0 3px;
-    color: var(--ink-900);
-    background: var(--paper-100);
-    border: 0;
-    border-radius: var(--radius-tight);
-    font-family: var(--font-mono);
-    font-size: 9px;
-    font-weight: 600;
-    line-height: 15px;
-    direction: ltr;
-  }
-
-.is-new-ui .markdown-code-editor .cm-contextual-shortcut-separator {
-    color: var(--ink-500);
-    user-select: none;
-  }
-
 .is-new-ui .workspace[data-workspace-screen="writing"] .markdown-code-editor .cm-live-quote {
     color: var(--ink-700);
     border-inline-start: 2px solid var(--proof-blue);
   }
 
-.is-new-ui .workspace[data-workspace-screen="writing"] .writing-block-gutter {
-    position: absolute;
-    z-index: 16;
-    top: var(--writing-gutter-top, 56px);
-    left: calc(100% + 8px);
-    width: 74px;
-    height: 36px;
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    direction: ltr;
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .writing-block-gutter > button {
-    width: 36px;
-    min-width: 36px;
-    height: 36px;
-    min-height: 36px;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    color: var(--ink-700);
-    background: transparent;
-    border: 0;
-    border-radius: var(--radius-control);
-    cursor: pointer;
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .writing-block-gutter .writing-block-ai-trigger {
-    position: absolute;
-    left: 76px;
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .writing-block-gutter .writing-block-drag-handle {
-    cursor: grab;
-    touch-action: none;
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .writing-block-gutter .writing-block-drag-handle[data-dragging="true"] {
-    color: var(--proof-blue);
-    background: var(--proof-blue-soft);
-    cursor: grabbing;
-  }
-
 .is-new-ui .workspace[data-workspace-screen="writing"] .markdown-code-editor[data-block-dragging="true"],
   .is-new-ui .workspace[data-workspace-screen="writing"] .markdown-code-editor[data-list-item-dragging="true"] {
     user-select: none;
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .writing-block-gutter .writing-block-type-trigger {
-    color: var(--ink-950);
-    background: var(--paper-50);
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .writing-block-gutter .writing-block-type-trigger[aria-expanded="true"] {
-    color: var(--proof-blue);
-    background: var(--proof-blue-soft);
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .writing-block-gutter > button:hover,
-  .is-new-ui .workspace[data-workspace-screen="writing"] .writing-block-gutter > button:focus-visible {
-    color: var(--proof-blue-dark);
-    background: var(--proof-blue-soft);
-  }
-
-.is-new-ui .workspace[data-workspace-screen="writing"] .writing-block-gutter > button:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
   }
 
 .is-new-ui .workspace[data-workspace-screen="writing"] .document-status-bar {
@@ -20187,51 +19909,6 @@ html[data-theme="dark"] .is-new-ui .library-panel.sidebar-shell,
     line-height: 1.5;
   }
 
-.is-new-ui .workspace[data-workspace-screen="split"] #writing-editor .cm-activeLine,
-  .is-new-ui .workspace[data-workspace-screen="split"] #writing-editor .cm-live-syntax-is-visible {
-    background: var(--proof-blue-soft);
-    border-radius: var(--radius-action);
-    box-shadow: inset 0 0 0 1px var(--focus-ring);
-  }
-
-.is-new-ui .workspace[data-workspace-screen="split"] #writing-editor .writing-block-gutter {
-    position: absolute;
-    z-index: 16;
-    top: var(--writing-gutter-top, 36px);
-    right: 4px;
-    left: auto;
-    width: 64px;
-    height: 32px;
-    display: flex;
-    align-items: center;
-    gap: 0;
-    direction: ltr;
-  }
-
-.is-new-ui .workspace[data-workspace-screen="split"] #writing-editor .writing-block-gutter > button {
-    width: 32px;
-    min-width: 32px;
-    height: 32px;
-    min-height: 32px;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    color: var(--ink-700);
-    background: var(--paper-50);
-    border: 0;
-    border-radius: var(--radius-control);
-  }
-
-.is-new-ui .workspace[data-workspace-screen="split"] #writing-editor .writing-block-gutter .writing-block-ai-trigger {
-    left: 64px;
-  }
-
-.is-new-ui .workspace[data-workspace-screen="split"] #writing-editor .writing-block-gutter > button:hover,
-  .is-new-ui .workspace[data-workspace-screen="split"] #writing-editor .writing-block-gutter > button:focus-visible {
-    color: var(--proof-blue-dark);
-    background: var(--proof-blue-soft);
-  }
-
 .is-new-ui .workspace[data-workspace-screen="split"] .markdown-body {
     width: 100%;
     max-width: 560px;
@@ -20492,10 +20169,6 @@ html[data-theme="dark"] .is-new-ui .library-panel.sidebar-shell,
     border-inline-end: 1px solid var(--rule);
   }
 
-.is-new-ui .workspace[data-workspace-screen="code"] .markdown-code-editor .cm-block-menu-gutter {
-    display: none;
-  }
-
 .is-new-ui .workspace[data-workspace-screen="code"] .markdown-code-editor .cm-content {
     min-height: 100%;
     padding: 20px clamp(64px, 5vw, 160px) 96px;
@@ -20717,7 +20390,7 @@ html[data-theme="dark"] .is-new-ui .library-panel.sidebar-shell,
     unicode-bidi: plaintext;
   }
 
-.is-new-ui .workspace[data-workspace-screen="code"] .editor-block-menu.is-toolbar {
+.is-new-ui .workspace[data-workspace-screen="code"] .editor-slash-menu.is-toolbar {
     height: auto;
     max-height: 474px;
     overflow-y: auto;
@@ -20883,7 +20556,7 @@ html[data-theme="dark"] .is-new-ui .library-panel.sidebar-shell,
       .overflow-mobile-only,
       .overflow-sidebar-drawer-only
     ),
-  .is-new-ui .header-overflow-document {
+.is-new-ui .header-overflow-document {
     display: none;
   }
 
@@ -20907,10 +20580,6 @@ html[data-theme="dark"] .is-new-ui .library-panel.sidebar-shell,
     box-shadow: none;
   }
 
-.is-new-ui.is-overflow-open .workspace[data-workspace-screen="writing"] .writing-block-gutter {
-    display: none;
-  }
-
 .is-new-ui.is-overflow-open .workspace[data-workspace-screen="writing"] .cm-live-empty-block.cm-live-syntax-is-visible::before {
     content: none;
   }
@@ -20922,10 +20591,6 @@ html[data-theme="dark"] .is-new-ui .library-panel.sidebar-shell,
     background: transparent;
     border: 0;
     box-shadow: none;
-  }
-
-.is-new-ui.has-export-dialog .workspace[data-workspace-screen="writing"] .writing-block-gutter {
-    display: none;
   }
 
 .is-new-ui.has-export-dialog .workspace[data-workspace-screen="writing"] .cm-live-empty-block.cm-live-syntax-is-visible::before {
@@ -20957,10 +20622,6 @@ html body .app-shell.is-new-ui .save-error-banner__retry {
     background: transparent;
     border: 0;
     box-shadow: none;
-  }
-
-.is-new-ui.has-save-error .workspace[data-workspace-screen="writing"] .writing-block-gutter {
-    display: none;
   }
 
 .is-new-ui.has-save-error .workspace[data-workspace-screen="writing"] .cm-live-empty-block.cm-live-syntax-is-visible::before {
@@ -22284,7 +21945,7 @@ html[data-theme="dark"]
     .workspace[data-workspace-screen="writing"]
     .markdown-code-editor
     .cm-content,
-  .app-shell.is-new-ui
+.app-shell.is-new-ui
     .workspace[data-workspace-screen="writing"]
     .markdown-code-editor
     .cm-editor[data-editor-mode="live"]
@@ -22349,68 +22010,6 @@ html[data-theme="dark"]
   }
 .app-shell.is-new-ui
     .workspace[data-workspace-screen="writing"]
-    .markdown-code-editor
-    .cm-line.cm-activeLine:not(.cm-live-empty-block):not(.cm-live-heading),
-  .app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .markdown-code-editor
-    .cm-line.cm-structural-block-selected.is-block-selection-first.is-block-selection-last:not(.cm-live-empty-block):not(.cm-live-heading) {
-    min-height: 34px;
-    padding-block: 8px;
-    font-size: 12px;
-    line-height: 18px;
-  }
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .markdown-code-editor
-    .cm-live-empty-block.cm-live-syntax-is-visible {
-    height: 34px;
-    min-height: 34px;
-    padding-block: 8px;
-    font-size: 12px;
-    line-height: 18px;
-  }
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .markdown-code-editor
-    .cm-live-empty-block.cm-live-syntax-is-visible::before {
-    inset-block-start: 8px;
-    inset-inline: 10px;
-    font-size: 12px;
-    line-height: 18px;
-  }
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .writing-block-gutter {
-    top: var(--writing-gutter-top, 32px);
-    width: 58px;
-    height: 28px;
-  }
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .writing-block-gutter
-    > button {
-    width: 28px;
-    min-width: 28px;
-    height: 28px;
-    min-height: 28px;
-  }
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .writing-block-gutter
-    .writing-block-ai-trigger {
-    left: 60px;
-  }
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .writing-block-gutter
-    > button
-    svg {
-    width: 14px;
-    height: 14px;
-  }
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
     .document-status-bar {
     inset-block-end: 9px;
     width: 220px;
@@ -22418,11 +22017,11 @@ html[data-theme="dark"]
     font-size: 9px;
     line-height: 14px;
   }
-.app-shell.is-new-ui.is-writing-mode .editor-block-menu {
+.app-shell.is-new-ui.is-writing-mode .editor-slash-menu {
     height: 378px;
     max-height: min(378px, calc(100dvh - 32px));
   }
-.app-shell.is-new-ui.is-writing-mode .editor-block-menu.is-slash {
+.app-shell.is-new-ui.is-writing-mode .editor-slash-menu.is-slash {
     height: auto;
     max-height: min(506px, calc(100dvh - 32px));
   }
@@ -22435,8 +22034,8 @@ html[data-theme="dark"]
     line-height: 16px;
   }
 .app-shell.is-new-ui.is-writing-mode
-    .editor-block-menu
-    .editor-block-menu-options
+    .editor-slash-menu
+    .editor-slash-menu-options
     > button {
     height: 26px;
     min-height: 26px;
@@ -22444,103 +22043,18 @@ html[data-theme="dark"]
     line-height: 16px;
   }
 .app-shell.is-new-ui.is-writing-mode
-    .editor-block-menu
-    .editor-block-menu-options
+    .editor-slash-menu
+    .editor-slash-menu-options
     > button
     > small {
     font-size: 9px;
   }
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .markdown-code-editor
-    .cm-line:not(.cm-live-block-gap)
-    + .cm-live-block-start {
-    margin-block-start: 12px;
-  }
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .markdown-code-editor
-    .cm-live-block-gap:not(.cm-live-syntax-is-visible) {
-    height: 12px;
-    min-height: 12px;
-    padding-block: 0;
-    line-height: 12px;
-  }
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .markdown-code-editor
-    .cm-live-block-line:is(
-      .cm-live-block-text,
-      .cm-live-block-list,
-      .cm-live-block-quote,
-      .cm-live-block-code,
-      .cm-live-block-formula,
-      .cm-live-block-table
-    ):not(.cm-activeLine) {
-    min-height: 18px;
-    padding-block: 0;
-    line-height: 18px;
-  }
+/* Active prose keeps the same hit geometry as inactive prose during drag. */
 .app-shell.is-new-ui
     .workspace[data-workspace-screen="writing"]
     .markdown-code-editor
     .cm-live-list-item {
     padding-block: 0;
-  }
-/* One active Markdown block gets one continuous outline, not one stroke per line. */
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .markdown-code-editor
-    .cm-line.cm-live-block-line.cm-live-syntax-is-visible {
-    border-radius: 0;
-    box-shadow: none;
-  }
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .markdown-code-editor
-    .cm-line.cm-live-block-line.cm-live-syntax-is-visible::before {
-    content: "";
-    position: absolute;
-    z-index: 1;
-    inset: 0;
-    border-inline: 1px solid var(--focus-ring);
-    pointer-events: none;
-  }
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .markdown-code-editor
-    .cm-line.cm-live-block-line.cm-live-syntax-is-visible.cm-live-block-start {
-    border-start-start-radius: var(--radius-action);
-    border-start-end-radius: var(--radius-action);
-  }
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .markdown-code-editor
-    .cm-line.cm-live-block-line.cm-live-syntax-is-visible.cm-live-block-start::before {
-    border-block-start: 1px solid var(--focus-ring);
-    border-start-start-radius: var(--radius-action);
-    border-start-end-radius: var(--radius-action);
-  }
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .markdown-code-editor
-    .cm-line.cm-live-block-line.cm-live-syntax-is-visible.cm-live-block-end {
-    border-end-start-radius: var(--radius-action);
-    border-end-end-radius: var(--radius-action);
-  }
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .markdown-code-editor
-    .cm-line.cm-live-block-line.cm-live-syntax-is-visible.cm-live-block-end::before {
-    border-block-end: 1px solid var(--focus-ring);
-    border-end-start-radius: var(--radius-action);
-    border-end-end-radius: var(--radius-action);
-  }
-.app-shell.is-new-ui
-    .workspace[data-workspace-screen="writing"]
-    .markdown-code-editor
-    .cm-line.cm-live-block-line.cm-live-syntax-is-visible.cm-structural-block-selected::before {
-    display: none;
   }
 .app-shell.is-new-ui
     .workspace[data-workspace-screen="writing"]
@@ -23961,7 +23475,8 @@ button.first-run-action-row:not(:disabled):hover {
 .export-modal--idle { width: min(320px, calc(100vw - 32px)); }
 .export-format-choice { display: grid; gap: 2px; }
 .export-format-choice button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 8px; border: 0; border-radius: 4px; background: var(--paper-50); color: var(--ink-950); font: 700 12px/18px var(--font-ui, Vazirmatn, sans-serif); text-align: start; cursor: pointer; }
-.export-format-choice button:hover, .export-format-choice button:focus-visible { background: var(--paper-200); }
+.export-format-choice button:hover,
+.export-format-choice button:focus-visible { background: var(--paper-200); }
 .export-format-choice button:focus-visible { outline: 2px solid var(--proof-blue); outline-offset: 1px; }
 .export-modal--preview { width: min(1000px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
 .export-modal-body--preview { min-height: 0; overflow: auto; }
@@ -23974,7 +23489,8 @@ button.first-run-action-row:not(:disabled):hover {
 .raavi-print-article :is(th, td, blockquote, pre, .formula-document-block) { color: #000; border-color: #777; background: #fff; }
 @media print {
   .markdown-body { --ink-950: #000; --ink-700: #000; --proof-blue: #000; --rule: #777; --paper-50: #fff; color: #000 !important; background: #fff !important; }
-  .markdown-body a, .markdown-body li::marker { color: #000 !important; }
+  .markdown-body a,
+.markdown-body li::marker { color: #000 !important; }
   .markdown-body a { text-decoration: underline; }
   .markdown-body :is(th, td, blockquote, pre) { border-color: #777 !important; color: #000; background: #fff; }
   .markdown-body table { display: table; width: auto; max-width: 100%; overflow: visible; }
@@ -24004,5 +23520,138 @@ button.first-run-action-row:not(:disabled):hover {
 .raavi-print-article.markdown-body :is(th,td) { min-width: 0; overflow-wrap: anywhere; }
 .pdf-preview-note { margin: 0; color: var(--ink-700); font-size: 12px; }
 .pdf-preview-canvas { display: block; margin-inline: auto; background: white; max-width: none; }
-.pdf-preview-error, .pdf-browser-note { padding: 20px; color: var(--ink-950); }
+.pdf-preview-error,
+.pdf-browser-note { padding: 20px; color: var(--ink-950); }
 .pdf-preview-error button { min-height: 36px; padding: 6px 14px; color: var(--ink-950); background: var(--paper-200); border: 0; border-radius: 4px; font: inherit; cursor: pointer; }
+
+/* Continuous writing: source lines do not become selected block cards. */
+.app-shell.is-new-ui .workspace:is([data-workspace-screen="writing"], [data-workspace-screen="split"]) .markdown-code-editor .cm-line {
+  min-height: 1.75em;
+  height: auto;
+  margin-block: 0;
+  padding-block: 0;
+  line-height: 1.75;
+}
+.app-shell.is-new-ui .workspace:is([data-workspace-screen="writing"], [data-workspace-screen="split"]) .markdown-code-editor :is(.cm-activeLine, .cm-live-syntax-is-visible) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.app-shell.is-new-ui .workspace:is([data-workspace-screen="writing"], [data-workspace-screen="split"]) .markdown-code-editor .cm-live-empty-block::before {
+  content: none;
+}
+
+/* Keep paper preferences local to prose. Source, reading, and export retain
+   their own typography, even when both editors are mounted side by side. */
+.app-shell.is-new-ui .workspace[data-writing-colors][data-workspace-screen="writing"] :is(.editor-pane, .editor-surface, #markdown-editor, #markdown-editor .cm-editor, #markdown-editor .cm-scroller),
+.app-shell.is-new-ui .workspace[data-writing-colors][data-workspace-screen="split"] :is(.split-writing-surface, #writing-editor, #writing-editor .cm-editor, #writing-editor .cm-scroller) {
+  background-color: var(--writing-paper);
+}
+.app-shell.is-new-ui .workspace[data-writing-colors] :is(#markdown-editor, #writing-editor) .cm-editor[data-editor-mode="live"] .cm-content {
+  color: var(--writing-ink);
+  caret-color: var(--writing-ink);
+}
+.app-shell.is-new-ui .workspace[data-writing-colors] :is(#markdown-editor, #writing-editor) .cm-editor[data-editor-mode="live"] .cm-line:not(.cm-c, .cm-live-code-fence) {
+  --ink-950: var(--writing-ink);
+  --ink-700: var(--writing-ink);
+  --document-text: var(--writing-ink);
+  color: var(--writing-ink);
+}
+.app-shell.is-new-ui .workspace[data-writing-colors] .cm-editor[data-editor-mode="live"] .cm-line :is(.cm-live-link, .cm-live-strong, .cm-live-emphasis, .cm-live-highlight) {
+  color: var(--writing-ink);
+}
+.app-shell.is-new-ui .workspace[data-writing-colors] .cm-editor[data-editor-mode="live"] .cm-line .cm-live-highlight {
+  background: color-mix(in srgb, var(--proof-blue) 22%, var(--writing-paper));
+}
+.app-shell.is-new-ui .workspace[data-writing-colors] .cm-editor[data-editor-mode="live"] .cm-content ::selection {
+  color: var(--writing-paper) !important;
+  background: var(--writing-ink) !important;
+}
+.app-shell.is-new-ui .workspace[data-writing-colors] .cm-editor[data-editor-mode="live"] .cm-cursor {
+  border-color: var(--writing-ink);
+}
+.app-shell.is-new-ui .workspace:is([data-workspace-screen="writing"], [data-workspace-screen="split"]) :is(#markdown-editor, #writing-editor) .cm-editor[data-editor-mode="live"] :is(.cm-content, .cm-line) {
+  line-height: var(--writing-spacing, 1.75);
+}
+.app-shell.is-new-ui .workspace:is([data-workspace-screen="writing"], [data-workspace-screen="split"]) :is(#markdown-editor, #writing-editor) .cm-editor[data-editor-mode="live"] .cm-line {
+  min-height: calc(1em * var(--writing-spacing, 1.75));
+}
+.app-shell.is-new-ui .workspace[data-writing-size] :is(#markdown-editor, #writing-editor) .cm-editor[data-editor-mode="live"] .cm-content {
+  font-size: var(--writing-size);
+}
+.app-shell.is-new-ui .workspace[data-writing-size] :is(#markdown-editor, #writing-editor) .cm-editor[data-editor-mode="live"] .cm-live-heading-1 { font-size: 2em; }
+.app-shell.is-new-ui .workspace[data-writing-size] :is(#markdown-editor, #writing-editor) .cm-editor[data-editor-mode="live"] .cm-live-heading-2 { font-size: 1.6em; }
+.app-shell.is-new-ui .workspace[data-writing-size] :is(#markdown-editor, #writing-editor) .cm-editor[data-editor-mode="live"] .cm-live-heading-3 { font-size: 1.3em; }
+
+.shortcut-settings-content > :is(.writing-settings, .code-view-settings-card) { flex: none; }
+.writing-settings { gap: 14px; container-type: inline-size; }
+.writing-settings-header, .writing-color, .writing-color label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.writing-settings-header .settings-card-heading { width: auto; }
+.writing-settings button {
+  flex: none;
+  font: inherit;
+  font-size: 12px;
+  min-height: 32px;
+  padding: 4px 10px;
+  color: var(--proof-blue-dark);
+  background: var(--paper-100);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.writing-settings button:enabled:hover { background: var(--proof-blue-soft); }
+.writing-settings button:disabled { color: var(--ink-500); cursor: default; }
+.writing-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.writing-color {
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 12px;
+}
+.writing-color label { justify-content: start; cursor: pointer; }
+.writing-color input {
+  width: 42px;
+  height: 42px;
+  padding: 3px;
+  flex: none;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--paper-50);
+  cursor: pointer;
+}
+.writing-color input::-webkit-color-swatch-wrapper { padding: 0; }
+.writing-color input::-webkit-color-swatch { border: 1px solid var(--rule); border-radius: 6px; }
+.writing-color bdi { display: block; color: var(--ink-700); font: 12px/1.5 monospace; text-align: right; }
+.writing-slider { display: grid; grid-template-columns: 1fr auto; gap: 4px; align-items: center; }
+.writing-slider span + span { font-size: 12px; color: var(--ink-700); font-variant-numeric: tabular-nums; }
+.writing-slider input {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  height: 24px;
+  cursor: pointer;
+  accent-color: var(--proof-blue);
+}
+.writing-settings input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+.writing-preview {
+  padding: 12px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  font-family: "IRANSansX", IRANSans, Vazirmatn, Tahoma, Arial, sans-serif;
+  overflow-wrap: anywhere;
+}
+.writing-settings p[role="status"] { color: var(--ink-900); font-size: 12px; margin: 0; }
+@container (max-width: 520px) {
+  .writing-settings-grid { grid-template-columns: minmax(0, 1fr); }
+  .writing-settings-header { flex-wrap: wrap; }
+}

@@ -264,7 +264,6 @@ import type {
 import {
   convertMarkdownBlockToType,
   type DirectEditorBlockType,
-  type EditorBlockType,
 } from "./editor/block-types";
 import {
   rankSlashMenuItems,
@@ -279,6 +278,12 @@ import {
   parseCodeViewPreferences,
   type CodeViewPreferences,
 } from "./editor/code-view-preferences";
+import { normalizeWritingPreferences, WRITING_PREFERENCES_KEY } from "../desktop/writing-preferences.mjs";
+import {
+  DEFAULT_WRITING_PREFERENCES,
+  writingColors,
+  type WritingPreferences,
+} from "./settings/writing-preferences";
 import {
   APPEARANCE_PREFERENCES_STORAGE_KEY,
   DEFAULT_APPEARANCE_PREFERENCES,
@@ -401,8 +406,7 @@ import type {
   CodexConnectionStatus,
   CodexResult,
 } from "./ai/types";
-import { shouldAutoOpenFirstRun } from "./first-run-state";
-import { chatGPTConnection } from "./ai/connection-monitor";
+import { FIRST_RUN_STORAGE_KEY, shouldAutoOpenFirstRun } from "./first-run-state";
 import {
   frozenBlockIsCurrent,
   frozenContextIsCurrent,
@@ -499,7 +503,6 @@ import {
 } from "./raavi";
 
 const STORAGE_KEY = "raavi:document:v1";
-const FIRST_RUN_STORAGE_KEY = "raavi:first-run-onboarding:v1";
 const LOCAL_DOCUMENT_DB_NAME = "raavi-local-documents";
 const LOCAL_DOCUMENT_DB_VERSION = 1;
 const LOCAL_DOCUMENT_STORE = "documents";
@@ -941,7 +944,6 @@ type ReadingResumeNotice = {
 
 export type RaaviDesktopAPI = {
   isDesktop: true;
-  getInstallationState?: () => Promise<{ firstLaunch: boolean }>;
   getLocalDocumentSnapshot: () => Promise<LocalDocumentSnapshot | null>;
   getDocumentSession?: () => Promise<unknown>;
   saveDocumentSession?: (session: unknown) => Promise<{ saved: boolean }>;
@@ -1065,10 +1067,12 @@ export type RaaviDesktopAPI = {
     preferences: AiPreferences,
   ) => Promise<{ saved: boolean; preferences: AiPreferences }>;
   clearAiPreferences?: () => Promise<{ cleared: boolean }>;
+  getFirstRunState?: () => Promise<{ completed: boolean; version: number }>;
+  completeFirstRun?: () => Promise<{ completed: boolean; version: number }>;
+  resetFirstRun?: () => Promise<{ completed: boolean; version: number }>;
+  getWritingPreferences?: () => Promise<WritingPreferences | null>;
+  saveWritingPreferences?: (preferences: WritingPreferences) => Promise<void>;
   getCodexConnectionStatus?: () => Promise<CodexConnectionStatus>;
-  connectCodex?: () => Promise<{ started: boolean; state: CodexConnectionStatus["state"]; code?: string }>;
-  getCodexSetupProgress?: () => Promise<import("./ai/types").CodexSetupProgress>;
-  onCodexSetupProgress?: (callback: (progress: import("./ai/types").CodexSetupProgress) => void) => () => void;
   getCodexModels?: () => Promise<ChatGPTModelList>;
   installCodexCli?: () => Promise<{
     started: boolean;
@@ -1157,7 +1161,6 @@ export type RaaviDesktopAPI = {
   toggleMaximizeWindow?: () => Promise<void>;
   closeWindow?: () => Promise<void>;
   rendererReady: () => void;
-  rendererStateRestored?: () => void;
   documentPresented?: () => void;
   onOpenMarkdownFile: (
     callback: (document: DesktopOpenedDocument) => void,
@@ -2348,6 +2351,8 @@ function DesktopWorkspace() {
   >("general");
   const [codeViewPreferences, setCodeViewPreferences] =
     useState<CodeViewPreferences>(DEFAULT_CODE_VIEW_PREFERENCES);
+  const [writingPreferences, setWritingPreferences] = useState(DEFAULT_WRITING_PREFERENCES);
+  const writingPreferencesChanged = useRef(false);
   const [codeViewPreferencesHydrated, setCodeViewPreferencesHydrated] =
     useState(false);
   const [appearancePreferences, setAppearancePreferences] =
@@ -2434,21 +2439,17 @@ function DesktopWorkspace() {
     [documentMenuOpen, setDocumentMenuOpen],
     [editorToolMenuOpen, setEditorToolMenuOpen],
   ] = useAppChromeState();
-  const [editorBlockMenu, setEditorBlockMenu] = useState<{
+  const [editorSlashMenu, setEditorSlashMenu] = useState<{
     lineFrom: number;
     x: number;
     y: number;
     trigger: HTMLElement;
-    source: "gutter" | "slash" | "toolbar";
-    intent: "convert" | "insert";
     query: string;
   } | null>(null);
-  const editorBlockMenuItems = useMemo(
+  const editorSlashMenuItems = useMemo(
     () =>
-      editorBlockMenu?.source === "slash"
-        ? rankSlashMenuItems(editorBlockMenu.query)
-        : rankSlashMenuItems(""),
-    [editorBlockMenu],
+      rankSlashMenuItems(editorSlashMenu?.query ?? ""),
+    [editorSlashMenu],
   );
   const [editorHelper, setEditorHelper] = useState<
     "link" | "table" | "image" | null
@@ -2661,10 +2662,22 @@ function DesktopWorkspace() {
 
   const editorRef = useRef<MarkdownCodeEditorHandle>(null);
   const writingEditorRef = useRef<MarkdownCodeEditorHandle>(null);
-  const editorBlockMenuEditorRef = useRef<MarkdownCodeEditorHandle | null>(
+  const editorSlashMenuEditorRef = useRef<MarkdownCodeEditorHandle | null>(
     null,
   );
-  const editorPaneRef = useRef<HTMLElement>(null);
+  // Wheel scrolling the other pane must not redirect keyboard commands.
+  const lastWritingPane = useRef<"editor" | "preview">("editor");
+  const activeTextEditor = useCallback(() => {
+    const writing = writingEditorRef.current;
+    const source = editorRef.current;
+    if (!writing || source?.contains(document.activeElement)) return source;
+    return writing.contains(document.activeElement) || lastWritingPane.current === "preview"
+      ? writing : source;
+  }, []);
+  const hasTextSelection = () => {
+    const editor = activeTextEditor();
+    return Boolean(editor && (editor.tableCellSelection || editor.selectionStart !== editor.selectionEnd));
+  };
   const editorSelectionMenuRef = useRef<HTMLDivElement>(null);
   const editorSelectionActionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const editorSelectionMoreActionRefs = useRef<Array<HTMLButtonElement | null>>(
@@ -2673,7 +2686,7 @@ function DesktopWorkspace() {
   const editorSelectionFocusRequestedRef = useRef(false);
   const editorToolMenuRef = useRef<HTMLDivElement>(null);
   const editorToolMenuButtonRef = useRef<HTMLButtonElement>(null);
-  const editorBlockMenuRef = useRef<HTMLDivElement>(null);
+  const editorSlashMenuRef = useRef<HTMLDivElement>(null);
   const editorHelperRef = useRef<HTMLDivElement>(null);
   const editorHelperReturnFocusRef = useRef<HTMLElement | null>(null);
   const restoreEditorHelperFocus = useCallback(() => {
@@ -3608,6 +3621,23 @@ function DesktopWorkspace() {
     }
   }, [codeViewPreferences, codeViewPreferencesHydrated]);
 
+  useEffect(() => {
+    let active = true;
+    const restore = async () => {
+      const saved = await window.raaviDesktop?.getWritingPreferences?.().catch(() => null);
+      if (!active || writingPreferencesChanged.current) return;
+      try {
+        setWritingPreferences(normalizeWritingPreferences(
+          saved ?? JSON.parse(window.localStorage.getItem(WRITING_PREFERENCES_KEY) ?? "null"),
+        ));
+      } catch {
+        // Invalid or unavailable browser storage leaves the default paper intact.
+      }
+    };
+    void restore();
+    return () => { active = false; };
+  }, []);
+
   const alignScrollPanes = useCallback((sourcePane: ScrollPane) => {
     if (performance.now() < outlineScrollGuardUntilRef.current) return;
     const writingPane = writingEditorRef.current ?? previewScrollRef.current;
@@ -3672,8 +3702,10 @@ function DesktopWorkspace() {
 
   const handleSyncedScroll = useCallback(
     (sourcePane: ScrollPane) => {
-      lastScrolledPaneRef.current = sourcePane;
-      if (!scrollSyncEnabled || desktopPaneMode !== "split") return;
+      if (!scrollSyncEnabled || desktopPaneMode !== "split") {
+        lastScrolledPaneRef.current = sourcePane;
+        return;
+      }
       if (performance.now() < outlineScrollGuardUntilRef.current) return;
 
       const semanticGuard = semanticScrollGuardRef.current;
@@ -3702,6 +3734,9 @@ function DesktopWorkspace() {
         }
       }
 
+      // Programmatic scroll events from the follower must not turn it into
+      // the driver on the next edit, particularly inside a tall table.
+      lastScrolledPaneRef.current = sourcePane;
       pendingScrollSourceRef.current = sourcePane;
       if (scrollSyncFrameRef.current !== null) return;
 
@@ -4034,7 +4069,9 @@ function DesktopWorkspace() {
     if (!scrollSyncEnabled || desktopPaneMode !== "split") return;
 
     const frame = window.requestAnimationFrame(() => {
-      alignScrollPanes(lastScrolledPaneRef.current);
+      const focusedCell = document.activeElement?.closest(".cm-rich-table");
+      alignScrollPanes(focusedCell && writingEditorRef.current?.contains(focusedCell)
+        ? "preview" : lastScrolledPaneRef.current);
     });
 
     return () => window.cancelAnimationFrame(frame);
@@ -6129,7 +6166,7 @@ function DesktopWorkspace() {
 
   useEffect(() => {
     const desktop = window.raaviDesktop;
-    if (!desktop || !hydrated || !paneLayoutHydrated) return;
+    if (!desktop || !hydrated) return;
 
     const notifyDocumentPresented = () => {
       // The startup WebContentsView can occlude this renderer and suspend its
@@ -6154,7 +6191,7 @@ function DesktopWorkspace() {
       unsubscribe();
       window.clearTimeout(readyTimer);
     };
-  }, [hydrated, paneLayoutHydrated]);
+  }, [hydrated]);
 
   const applyLocalDocumentSnapshot = useCallback(
     (snapshot: Partial<LocalDocumentSnapshot>) => {
@@ -6463,9 +6500,6 @@ function DesktopWorkspace() {
         } finally {
           documentTabsHydratedRef.current = true;
           setHydrated(true);
-          // Uncover the native document after recovery, before its first large
-          // React commit; the ready handshake still runs after that commit.
-          window.raaviDesktop?.rendererStateRestored?.();
         }
       })();
     }, 0);
@@ -6485,21 +6519,23 @@ function DesktopWorkspace() {
     let cancelled = false;
     void (async () => {
       const desktop = window.raaviDesktop;
-      if (!desktop?.getInstallationState) return;
+      let completion: string | null = null;
       try {
-        const installation = await desktop.getInstallationState();
-        const stored = window.localStorage.getItem(FIRST_RUN_STORAGE_KEY);
-        const completed = stored ? JSON.parse(stored)?.completed === true : false;
-        if (
-          !cancelled &&
-          shouldAutoOpenFirstRun(installation, completed)
-        ) {
-          setFirstRunOpen(true);
+        completion = window.localStorage.getItem(FIRST_RUN_STORAGE_KEY);
+      } catch { /* Native completion remains available without browser storage. */ }
+      const completedLocally = !shouldAutoOpenFirstRun(completion);
+      try {
+        const nativeState = await desktop?.getFirstRunState?.();
+        if (nativeState?.completed) return;
+        if (completedLocally) {
+          // Migrate an existing browser marker to the origin-independent store.
+          await desktop?.completeFirstRun?.();
+          return;
         }
       } catch {
-        // Unavailable installation metadata must not replay the tour on upgrade.
-        // The user can still open it explicitly from settings.
+        if (completedLocally) return;
       }
+      if (!cancelled) setFirstRunOpen(true);
     })();
     return () => {
       cancelled = true;
@@ -6799,7 +6835,7 @@ function DesktopWorkspace() {
       if (!(target instanceof Node)) return;
       if (
         editorSelectionMenuRef.current?.contains(target) ||
-        editorRef.current?.contains(target)
+        activeTextEditor()?.contains(target)
       ) {
         return;
       }
@@ -6827,7 +6863,7 @@ function DesktopWorkspace() {
         });
         return;
       }
-      const editor = editorRef.current;
+      const editor = activeTextEditor();
       const tableSelection = editor?.tableCellSelection;
       dismissedEditorSelectionRef.current = tableSelection
         ? {
@@ -6843,8 +6879,8 @@ function DesktopWorkspace() {
           };
       setEditorSelectionMenuPosition(null);
       requestAnimationFrame(() => {
-        if (!editorRef.current?.focusTableCellSelection()) {
-          editorRef.current?.focus();
+        if (!activeTextEditor()?.focusTableCellSelection()) {
+          activeTextEditor()?.focus();
         }
       });
     };
@@ -6871,27 +6907,28 @@ function DesktopWorkspace() {
       window.removeEventListener("resize", dismissEditorSelectionMenuOnResize);
     };
   }, [
+    activeTextEditor,
     editorSelectionActionIndex,
     editorSelectionMenuPosition,
     editorSelectionMoreOpen,
   ]);
 
   useEffect(() => {
-    if (!editorToolMenuOpen && !editorBlockMenu && !editorHelper) return;
+    if (!editorToolMenuOpen && !editorSlashMenu && !editorHelper) return;
 
-    const dismissContextualTools = (event: PointerEvent) => {
+    const dismissContextualTools = (event: PointerEvent | WheelEvent) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
       if (
         editorToolMenuRef.current?.contains(target) ||
         editorToolMenuButtonRef.current?.contains(target) ||
-        editorBlockMenuRef.current?.contains(target) ||
+        editorSlashMenuRef.current?.contains(target) ||
         editorHelperRef.current?.contains(target)
       ) {
         return;
       }
       setEditorToolMenuOpen(false);
-      setEditorBlockMenu(null);
+      setEditorSlashMenu(null);
       setEditorHelper(null);
     };
     const handleContextualKeyDown = (event: KeyboardEvent) => {
@@ -6902,13 +6939,13 @@ function DesktopWorkspace() {
         return;
       }
       if (
-        editorBlockMenu &&
+        editorSlashMenu &&
         ["ArrowDown", "ArrowUp", "Home", "End", "Enter"].includes(event.key) &&
-        editorRef.current?.contains(document.activeElement)
+        (editorSlashMenuEditorRef.current ?? editorRef.current)?.contains(document.activeElement)
       ) {
         const items = Array.from(
-          editorBlockMenuRef.current?.querySelectorAll<HTMLButtonElement>(
-            '[role="menuitemradio"]',
+          editorSlashMenuRef.current?.querySelectorAll<HTMLButtonElement>(
+            '[role="menuitem"]',
           ) ?? [],
         );
         if (!items.length) {
@@ -6948,47 +6985,10 @@ function DesktopWorkspace() {
       if (editorHelper) {
         setEditorHelper(null);
         requestAnimationFrame(restoreEditorHelperFocus);
-      } else if (editorBlockMenu) {
-        const returnTrigger = editorBlockMenu.trigger;
-        if (editorBlockMenu.source !== "slash") returnTrigger.focus();
-        setEditorBlockMenu(null);
-        if (editorBlockMenu.source === "slash") {
-          const editor = editorRef.current;
-          if (editor) {
-            const source = editor.value;
-            const lineEnd = source.indexOf("\n", editorBlockMenu.lineFrom);
-            const lineTo = lineEnd === -1 ? source.length : lineEnd;
-            const activeLine = source.slice(editorBlockMenu.lineFrom, lineTo);
-            if (slashMenuQueryFromLine(activeLine) !== null) {
-              editor.replaceRange({
-                from: editorBlockMenu.lineFrom,
-                to: lineTo,
-                insert: "",
-                selectionFrom: editorBlockMenu.lineFrom,
-                selectionTo: editorBlockMenu.lineFrom,
-                announcement: "منوی نوع بلوک بسته شد",
-              });
-            } else {
-              editor.setSelectionRange(
-                editorBlockMenu.lineFrom,
-                editorBlockMenu.lineFrom,
-                false,
-              );
-            }
-          }
-        }
-        requestAnimationFrame(() => {
-          if (editorBlockMenu.source === "slash") {
-            editorRef.current?.focus();
-            return;
-          }
-          const activeTrigger = returnTrigger.isConnected
-            ? returnTrigger
-            : editorPaneRef.current?.querySelector<HTMLElement>(
-                ".writing-block-type-trigger",
-              );
-          activeTrigger?.focus();
-        });
+      } else if (editorSlashMenu) {
+        const editor = editorSlashMenuEditorRef.current ?? editorRef.current;
+        setEditorSlashMenu(null);
+        requestAnimationFrame(() => editor?.focus());
       } else {
         setEditorToolMenuOpen(false);
         requestAnimationFrame(() => editorToolMenuButtonRef.current?.focus());
@@ -6996,13 +6996,15 @@ function DesktopWorkspace() {
     };
 
     document.addEventListener("pointerdown", dismissContextualTools, true);
+    document.addEventListener("wheel", dismissContextualTools, { capture: true, passive: true });
     document.addEventListener("keydown", handleContextualKeyDown, true);
     return () => {
       document.removeEventListener("pointerdown", dismissContextualTools, true);
+      document.removeEventListener("wheel", dismissContextualTools, true);
       document.removeEventListener("keydown", handleContextualKeyDown, true);
     };
   }, [
-    editorBlockMenu,
+    editorSlashMenu,
     editorHelper,
     editorToolMenuOpen,
     restoreEditorHelperFocus,
@@ -7468,6 +7470,17 @@ function DesktopWorkspace() {
       selection?.rangeCount === 1 ? selection.getRangeAt(0).cloneRange() : null;
     const pointerStart = selectionPointerStartRef.current;
     selectionPointerStartRef.current = null;
+    // Selecting the complete article only needs the native highlight. Avoid
+    // measuring and drawing a second rectangle for every line of a long book.
+    if (!pointer && nativeRange && nativeRange.startContainer === article &&
+        nativeRange.endContainer === article && !nativeRange.collapsed &&
+        nativeRange.endOffset - nativeRange.startOffset > 1) {
+      selectionStartScrollRef.current = null;
+      setSelectionDraft(null);
+      setSelectionHighlightRects([]);
+      setSelectionMenuPosition(null);
+      return;
+    }
     const pointerEnd = pointer
       ? caretBoundaryFromPoint(pointer.clientX, pointer.clientY)
       : null;
@@ -7512,7 +7525,10 @@ function DesktopWorkspace() {
         currentRange.endContainer !== range.endContainer ||
         currentRange.endOffset !== range.endOffset
       ) return;
-      const selectionStartScroll = selectionStartScrollRef.current;
+      const pointerStart = selectionStartScrollRef.current;
+      // Preserve intentional edge autoscroll when selecting across screens.
+      const selectionStartScroll = pointerStart &&
+        Math.abs(pointerStart.root.scrollTop - pointerStart.top) <= 2 ? pointerStart : null;
       selectionStartScrollRef.current = null;
       const restorePointerScroll = () => {
         if (
@@ -10254,7 +10270,9 @@ function DesktopWorkspace() {
   const captureEditorSelection = (
     pointer?: { clientX: number; clientY: number },
     focusToolbar = false,
+    origin = activeTextEditor(),
   ) => {
+    if (!origin || origin !== activeTextEditor() || readingMode) return;
     const mountedSelectionToolbar =
       editorSelectionMenuRef.current ??
       document.querySelector<HTMLDivElement>(".editor-selection-mini-menu");
@@ -10266,7 +10284,7 @@ function DesktopWorkspace() {
     }
     setEditorSelectionMenuPosition(null);
 
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     const tableSelection = editor?.tableCellSelection;
     const selectionSource = tableSelection ? "table" : "editor";
     const selectionKey = tableSelection?.key;
@@ -10329,9 +10347,11 @@ function DesktopWorkspace() {
       () => {
         editorSelectionMenuTimerRef.current = null;
         requestAnimationFrame(() => {
-          const editor = editorRef.current;
-          const editorPane = editorPaneRef.current;
-          if (!editor || !editorPane) return;
+          const editor = activeTextEditor();
+          const editorPane = workspaceRef.current;
+          if (!editor || !editorPane || editor.element !== origin.element ||
+            (!focusToolbar && !editor.contains(document.activeElement)) ||
+            !editor.element?.isConnected || editor.element.querySelector(".raavi-find-panel :focus")) return;
           const currentTableSelection = editor.tableCellSelection;
           if (selectionSource === "table") {
             if (
@@ -10361,8 +10381,11 @@ function DesktopWorkspace() {
             tableSelection?.clientY ??
             selectionAnchor?.clientY ??
             editorRect.top + 54;
+          const toolbarGap = 14;
+          const toolbarClearance =
+            (editorSelectionMenuRef.current?.offsetHeight ?? 42) + toolbarGap;
           const placement =
-            anchorClientY - editorRect.top >= 58 ? "above" : "below";
+            anchorClientY - paneRect.top >= toolbarClearance ? "above" : "below";
           const menuHalfWidth = Math.min(
             180,
             Math.max(160, paneRect.width / 2 - 12),
@@ -10374,7 +10397,7 @@ function DesktopWorkspace() {
           setEditorSelectionMenuPosition({
             x: Math.min(Math.max(rawX, minimumX), Math.max(minimumX, maximumX)),
             y:
-              anchorClientY - paneRect.top + (placement === "above" ? -10 : 10),
+              anchorClientY - paneRect.top + (placement === "above" ? -toolbarGap : toolbarGap),
             placement,
           });
         });
@@ -10384,7 +10407,7 @@ function DesktopWorkspace() {
   };
 
   const focusEditorSelectionToolbar = () => {
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     if (!editor) return;
     dismissedEditorSelectionRef.current = null;
     const mountedSelectionToolbar =
@@ -10429,7 +10452,7 @@ function DesktopWorkspace() {
   };
 
   const copyEditorSelection = async () => {
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     if (!editor) return;
     const tableSelection = editor.tableCellSelection;
     const selectedText =
@@ -10445,15 +10468,28 @@ function DesktopWorkspace() {
   };
 
   const pasteIntoEditorSelection = async () => {
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     if (!editor) return;
+    const element = editor.element;
+    const documentKey = readingDocumentStateRef.current.documentKey;
+    const { value, selectionStart, selectionEnd, tableCellSelection: tableSelection } = editor;
     try {
-      const clipboardText = await navigator.clipboard.readText();
+      const clipboardText = (await navigator.clipboard.readText()).replace(/\r\n?/gu, "\n");
+      const current = activeTextEditor();
+      const cell = current?.tableCellSelection;
+      if (!element?.isConnected || current?.element !== element ||
+          readingDocumentStateRef.current.documentKey !== documentKey ||
+          current.selectionStart !== selectionStart || current.selectionEnd !== selectionEnd ||
+          current.value !== value || cell?.key !== tableSelection?.key ||
+          cell?.start !== tableSelection?.start || cell?.end !== tableSelection?.end ||
+          cell?.value !== tableSelection?.value) {
+        showNotice("متن یا انتخاب تغییر کرد. برای جای‌گذاری دوباره تلاش کنید.");
+        return;
+      }
       if (!clipboardText) {
         showNotice("کلیپ‌بورد خالی است.");
         return;
       }
-      const tableSelection = editor.tableCellSelection;
       if (tableSelection) {
         editor.replaceTableCellRange({
           from: tableSelection.start,
@@ -10463,8 +10499,8 @@ function DesktopWorkspace() {
         });
       } else {
         editor.replaceRange({
-          from: editor.selectionStart,
-          to: editor.selectionEnd,
+          from: selectionStart,
+          to: selectionEnd,
           insert: clipboardText,
           announcement: "متن کلیپ‌بورد جای‌گذاری شد",
         });
@@ -10552,7 +10588,7 @@ function DesktopWorkspace() {
   };
 
   const editorAnnotationSelection = (): SelectionDraft | null => {
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     if (!editor) return null;
 
     const source = editor.value;
@@ -10565,10 +10601,8 @@ function DesktopWorkspace() {
     const quote = plainHeadingText(selectedSource).replace(/\s+/gu, " ").trim();
     if (!quote) return null;
 
-    // A collapsed large-document preview has no rendered text. Annotation
-    // creation still needs the source fallback rather than an empty article.
     const renderedText =
-      previewArticleRef.current?.textContent || plainHeadingText(source);
+      previewArticleRef.current?.textContent ?? plainHeadingText(source);
     const approximateStart = Math.round(
       ((tableSelection?.blockFrom ?? editor.selectionStart) /
         Math.max(1, source.length)) *
@@ -10619,7 +10653,7 @@ function DesktopWorkspace() {
   };
 
   const insertInline = (before: string, after: string, placeholder: string) => {
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     if (!editor) return;
 
     setEditorSelectionMenuPosition(null);
@@ -10653,7 +10687,7 @@ function DesktopWorkspace() {
   };
 
   const clearEditorInlineFormatting = () => {
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     if (!editor) return;
     const tableSelection = editor.tableCellSelection;
     const edit = clearInlineFormatting(
@@ -10680,7 +10714,7 @@ function DesktopWorkspace() {
   };
 
   const insertQuote = () => {
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     if (!editor) return;
 
     setEditorSelectionMenuPosition(null);
@@ -10714,7 +10748,7 @@ function DesktopWorkspace() {
     if (!editor) return;
 
     setEditorSelectionMenuPosition(null);
-    setEditorBlockMenu(null);
+    setEditorSlashMenu(null);
     const source = editor.value;
     const range = resolveMarkdownBlockRange(source, editor.selectionEnd);
     const blockTo = source.trim() ? range.to : 0;
@@ -10739,7 +10773,7 @@ function DesktopWorkspace() {
   };
 
   const insertHeading = () => {
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     if (!editor) return;
 
     setEditorSelectionMenuPosition(null);
@@ -10765,7 +10799,7 @@ function DesktopWorkspace() {
   const insertList = (
     kind: "check-done" | "check-empty" | "bullet" | "ordered",
   ) => {
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     if (!editor) return;
 
     setEditorSelectionMenuPosition(null);
@@ -10813,7 +10847,7 @@ function DesktopWorkspace() {
   };
 
   const insertCodeBlock = () => {
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     if (!editor) return;
 
     setEditorSelectionMenuPosition(null);
@@ -10848,7 +10882,7 @@ function DesktopWorkspace() {
     rows = editorTableRows,
     columns = editorTableColumns,
   ) => {
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     if (!editor) return;
 
     setEditorSelectionMenuPosition(null);
@@ -10899,7 +10933,7 @@ function DesktopWorkspace() {
   };
 
   const insertCallout = () => {
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     if (!editor) return;
     const start = editor.selectionStart;
     const end = editor.selectionEnd;
@@ -10919,7 +10953,7 @@ function DesktopWorkspace() {
   };
 
   const cleanPersianMarkdown = () => {
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     const normalized = normalizePersianMarkdown(content);
     setEditorSelectionMenuPosition(null);
     if (editor) {
@@ -11076,7 +11110,7 @@ function DesktopWorkspace() {
   };
 
   const insertImageAsset = async (file: File) => {
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     const allowedTypes = new Set([
       "image/gif",
       "image/jpeg",
@@ -11182,7 +11216,7 @@ function DesktopWorkspace() {
         ? document.activeElement
         : (editorRef.current?.element ?? null));
     setEditorToolMenuOpen(false);
-    setEditorBlockMenu(null);
+    setEditorSlashMenu(null);
     setEditorSelectionMenuPosition(null);
     setEditorHelper(kind);
     if (kind === "link") setEditorLinkUrl("https://");
@@ -11205,7 +11239,7 @@ function DesktopWorkspace() {
   };
 
   const insertLinkFromHelper = () => {
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     if (!editor) return;
     const destination = editorLinkUrl.trim();
     if (
@@ -11234,7 +11268,7 @@ function DesktopWorkspace() {
   };
 
   const insertImageUrl = () => {
-    const editor = editorRef.current;
+    const editor = activeTextEditor();
     if (!editor) return;
 
     let imageUrlValue: URL;
@@ -11638,16 +11672,21 @@ function DesktopWorkspace() {
     window.requestAnimationFrame(() => setFirstRunOpen(true));
   };
 
-  const finishFirstRunOnboarding = () => {
+  const finishFirstRunOnboarding = async () => {
     try {
-      window.localStorage.setItem(
-        FIRST_RUN_STORAGE_KEY,
-        JSON.stringify({ completed: true, version: 1 }),
-      );
+      await window.raaviDesktop?.completeFirstRun?.();
+      try {
+        window.localStorage.setItem(
+          FIRST_RUN_STORAGE_KEY,
+          JSON.stringify({ completed: true, version: 1 }),
+        );
+      } catch (error) {
+        if (!window.raaviDesktop?.completeFirstRun) throw error;
+      }
+      setFirstRunOpen(false);
     } catch {
-      // Completion remains active for the current session.
+      showNotice("ذخیرهٔ پایان راهنمای شروع ممکن نشد؛ دوباره تلاش کنید.");
     }
-    setFirstRunOpen(false);
   };
 
   const clearRecentFilesFromSettings = async () => {
@@ -11667,6 +11706,33 @@ function DesktopWorkspace() {
     showNotice("فهرست فایل‌های اخیر پاک شد؛ هیچ فایلی حذف نشد.");
   };
 
+  const updateWritingPreferences = (next: WritingPreferences) => {
+    writingPreferencesChanged.current = true;
+    const preferences = normalizeWritingPreferences(next);
+    if (!readingMode && (preferences.fontSize !== writingPreferences.fontSize ||
+        preferences.lineHeight !== writingPreferences.lineHeight)) {
+      const pane = splitWorkspaceActive ? writingEditorRef.current :
+        activeEditorMode === "live" ? editorRef.current : null;
+      const anchor = pane && pane.scrollTop > 0 ? pane.captureSemanticAnchor() : null;
+      if (anchor && pane) {
+        requestAnimationFrame(() => {
+          if (pane.element?.isConnected) pane.restoreSemanticAnchor(anchor);
+        });
+      }
+    }
+    setWritingPreferences(preferences);
+    const failed = () => showNotice("تنظیمات نوشتن برای اجرای بعد ذخیره نشد.");
+    if (window.raaviDesktop?.saveWritingPreferences) {
+      void window.raaviDesktop.saveWritingPreferences(preferences).catch(failed);
+    } else {
+      try {
+        window.localStorage.setItem(WRITING_PREFERENCES_KEY, JSON.stringify(preferences));
+      } catch {
+        failed();
+      }
+    }
+  };
+
   const resetAllSettings = async () => {
     const desktop = window.raaviDesktop;
     if (desktop) {
@@ -11677,6 +11743,18 @@ function DesktopWorkspace() {
         STORAGE_KEY,
         JSON.stringify(localDocumentSnapshot),
       );
+    }
+    try {
+      await desktop?.saveWritingPreferences?.(DEFAULT_WRITING_PREFERENCES);
+    } catch {
+      showNotice("بازنشانی تنظیمات نوشتن ممکن نشد. دوباره تلاش کنید.");
+      return;
+    }
+    try {
+      await desktop?.resetFirstRun?.();
+    } catch {
+      showNotice("بازنشانی راهنمای شروع ممکن نشد؛ دوباره تلاش کنید.");
+      return;
     }
     try {
       await desktop?.clearAiPreferences?.();
@@ -11693,6 +11771,7 @@ function DesktopWorkspace() {
       PRIVACY_PREFERENCES_STORAGE_KEY,
       AI_PREFERENCES_STORAGE_KEY,
       CODE_VIEW_PREFERENCES_STORAGE_KEY,
+      WRITING_PREFERENCES_KEY,
       COMMAND_USAGE_STORAGE_KEY,
       QUICK_OPEN_USAGE_STORAGE_KEY,
       PINNED_LIBRARY_STORAGE_KEY,
@@ -12323,19 +12402,6 @@ function DesktopWorkspace() {
     );
   };
 
-  useEffect(() => {
-    if (!window.raaviDesktop?.getCodexConnectionStatus) return;
-    const unsubscribe = chatGPTConnection.subscribe(status => setCodexConnectionState(status.state));
-    const refresh = () => { if (document.visibilityState === "visible") void chatGPTConnection.check(); };
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      unsubscribe();
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, []);
-
   const checkCodexConnection = async () => {
     const desktop = window.raaviDesktop;
     if (!desktop?.getCodexConnectionStatus) {
@@ -12344,7 +12410,7 @@ function DesktopWorkspace() {
     }
     setCodexConnectionState("checking");
     try {
-      const status = await chatGPTConnection.check();
+      const status = await desktop.getCodexConnectionStatus();
       setCodexConnectionState(status.state);
       return status.state;
     } catch {
@@ -12574,30 +12640,6 @@ function DesktopWorkspace() {
       blockContent: block
         ? editor.value.slice(block.from, block.to)
         : undefined,
-    });
-  };
-
-  const openAiForBlock = (
-    block: { from: number; to: number; content: string },
-    editor: "main" | "writing",
-  ) => {
-    const table = (editor === "writing" ? writingEditorRef.current : editorRef.current)?.captureAiTableCell();
-    if (table) {
-      openAiContext({ kind: "selection", label: `خانهٔ جدول · ردیف ${(table.row + 1).toLocaleString("fa-IR")}، ستون ${(table.column + 1).toLocaleString("fa-IR")} · ${fileName}`, content: table.text,
-        editor, source: "table", tableKey: table.key, from: table.start, to: table.end });
-      return;
-    }
-    openAiContext({
-      kind: "block",
-      label: "بلاک فعال",
-      content: block.content,
-      editor,
-      source: "editor",
-      from: block.from,
-      to: block.to,
-      blockFrom: block.from,
-      blockTo: block.to,
-      blockContent: block.content,
     });
   };
 
@@ -13271,7 +13313,7 @@ function DesktopWorkspace() {
     }
     if (editorSelectionMenuPosition) {
       setEditorSelectionMenuPosition(null);
-      requestAnimationFrame(() => editorRef.current?.focus());
+      requestAnimationFrame(() => activeTextEditor()?.focus());
       return;
     }
     if (selectionDraft) {
@@ -13339,9 +13381,8 @@ function DesktopWorkspace() {
       record && getText() !== record.valueAfter ? null : record,
     );
     setEditorSelectionMenuPosition(null);
-    setEditorBlockMenu((currentMenu) => {
+    setEditorSlashMenu((currentMenu) => {
       if (!currentMenu) return null;
-      if (currentMenu.source !== "slash") return null;
       const nextContent = typeof change === "string" ? change : "";
       const lineEnd = nextContent.indexOf("\n", currentMenu.lineFrom);
       const activeLine = typeof change !== "string" ? change.document.lineAt(Math.min(currentMenu.lineFrom, change.document.length)).text : nextContent.slice(
@@ -13439,8 +13480,9 @@ function DesktopWorkspace() {
     paneLayoutInteractedRef.current = true;
     setModeSwipeTarget(null);
     const semanticAnchor = captureDocumentSemanticAnchor();
-    const selectionStart = editorRef.current?.selectionStart ?? 0;
-    const selectionEnd = editorRef.current?.selectionEnd ?? selectionStart;
+    const previousEditor = activeTextEditor();
+    const selectionStart = previousEditor?.selectionStart ?? 0;
+    const selectionEnd = previousEditor?.selectionEnd ?? selectionStart;
     setReadingMode(false);
     setEditorSelectionMenuPosition(null);
     if (mode === "proof") {
@@ -13455,6 +13497,7 @@ function DesktopWorkspace() {
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           if (semanticAnchor) restoreDocumentSemanticAnchor(semanticAnchor);
+          writingEditorRef.current?.setSelectionRange(selectionStart, selectionEnd, false);
           editorRef.current?.setSelectionRange(
             selectionStart,
             selectionEnd,
@@ -13465,7 +13508,11 @@ function DesktopWorkspace() {
       return;
     }
     if (mode === "live" && !LIVE_EDIT_FEATURE_ENABLED) return;
-    const currentScrollTop = editorRef.current?.scrollTop ?? 0;
+    const currentScrollTop = previousEditor?.scrollTop ?? 0;
+    if (previousEditor && previousEditor === writingEditorRef.current) {
+      editorRef.current?.setSelectionRange(selectionStart, selectionEnd, false);
+    }
+    lastWritingPane.current = "editor";
     if (!splitWorkspaceActive) {
       editorModeScrollPositionsRef.current[singleEditorModeRef.current] =
         currentScrollTop;
@@ -13542,14 +13589,14 @@ function DesktopWorkspace() {
     "edit.undo": () => {
       const editor = aiUndoRecord?.editor === "writing" ? writingEditorRef.current : editorRef.current;
       if (aiUndoRecord && aiUndoRecord.contextBefore.documentId === aiDocumentIdRef.current && editor?.value === aiUndoRecord.valueAfter) undoAiChange();
-      else (splitWorkspaceActive && activeSplitPane === "preview" ? writingEditorRef.current : editorRef.current)?.undo();
+      else activeTextEditor()?.undo();
     },
-    "edit.redo": () => (splitWorkspaceActive && activeSplitPane === "preview" ? writingEditorRef.current : editorRef.current)?.redo(),
-    "edit.find": () => editorRef.current?.openSearch(),
-    "edit.replace": () => editorRef.current?.openReplace(),
-    "edit.findNext": () => editorRef.current?.findNext(),
-    "edit.findPrevious": () => editorRef.current?.findPrevious(),
-    "edit.selectAll": () => editorRef.current?.selectAll(),
+    "edit.redo": () => activeTextEditor()?.redo(),
+    "edit.find": () => activeTextEditor()?.openSearch(),
+    "edit.replace": () => activeTextEditor()?.openReplace(),
+    "edit.findNext": () => activeTextEditor()?.findNext(),
+    "edit.findPrevious": () => activeTextEditor()?.findPrevious(),
+    "edit.selectAll": () => activeTextEditor()?.selectAll(),
     "edit.bold": () => insertInline("**", "**", "متن پررنگ"),
     "edit.italic": () => insertInline("_", "_", "متن مورب"),
     "edit.underline": () => insertInline("<u>", "</u>", "متن زیرخط‌دار"),
@@ -13586,20 +13633,14 @@ function DesktopWorkspace() {
     "view.text.decrease": () => changeReaderSize(-1),
     "view.text.increase": () => changeReaderSize(1),
     "annotation.highlight": () => {
-      if (
-        editorRef.current?.tableCellSelection ||
-        editorRef.current?.selectionStart !== editorRef.current?.selectionEnd
-      ) {
+      if (!readingMode && hasTextSelection()) {
         runEditorAnnotation("highlight");
       } else {
         addAnnotation("highlight");
       }
     },
     "annotation.comment": () => {
-      if (
-        editorRef.current?.tableCellSelection ||
-        editorRef.current?.selectionStart !== editorRef.current?.selectionEnd
-      ) {
+      if (!readingMode && hasTextSelection()) {
         runEditorAnnotation("comment", commentButtonRef.current);
       } else {
         openAnnotationComposer("comment", commentButtonRef.current);
@@ -13618,7 +13659,7 @@ function DesktopWorkspace() {
     source: CommandInvocationSource = "surface",
   ): CommandAvailability => {
     const activeElement = document.activeElement;
-    const editorFocused = editorRef.current?.contains(activeElement) ?? false;
+    const editorFocused = activeTextEditor()?.contains(activeElement) ?? false;
     const previewFocused = Boolean(
       previewArticleRef.current &&
       (activeElement === previewArticleRef.current ||
@@ -13753,10 +13794,7 @@ function DesktopWorkspace() {
         }
         if (
           id === "edit.clearFormatting" &&
-          (!editorRef.current ||
-            (!editorRef.current.tableCellSelection &&
-              editorRef.current.selectionStart ===
-                editorRef.current.selectionEnd))
+          !hasTextSelection()
         ) {
           return unavailable("پس از انتخاب متن فعال می‌شود.");
         }
@@ -13780,10 +13818,7 @@ function DesktopWorkspace() {
         if (
           !editorSelectionMenuRef.current &&
           !document.querySelector(".editor-selection-mini-menu") &&
-          (!editorRef.current ||
-            (!editorRef.current.tableCellSelection &&
-              editorRef.current.selectionStart ===
-                editorRef.current.selectionEnd))
+          !hasTextSelection()
         ) {
           return unavailable("پس از انتخاب متن فعال می‌شود.");
         }
@@ -13816,10 +13851,7 @@ function DesktopWorkspace() {
           !composerKind &&
           Boolean(
             selectionDraft ||
-            (editorRef.current &&
-              (editorRef.current.tableCellSelection ||
-                editorRef.current.selectionStart !==
-                  editorRef.current.selectionEnd)),
+            (!readingMode && hasTextSelection()),
           )
           ? { enabled: true }
           : unavailable("پس از انتخاب متن فعال می‌شود.");
@@ -13882,128 +13914,42 @@ function DesktopWorkspace() {
 
   const runEditorToolCommand = (id: CommandId) => {
     setEditorToolMenuOpen(false);
-    setEditorBlockMenu(null);
+    setEditorSlashMenu(null);
     executeCommand(id);
   };
 
-  const isEditorBlockTypeCurrent = (type: EditorBlockType) => {
-    switch (type) {
-      case "heading-1":
-      case "heading-2":
-      case "heading-3":
-        return (
-          editorFormatting.block === "heading" &&
-          editorFormatting.headingLevel === Number(type.at(-1))
-        );
-      case "paragraph":
-        return editorFormatting.block === "paragraph";
-      case "task":
-      case "bullet-list":
-      case "ordered-list":
-      case "code-block":
-      case "quote":
-      case "divider":
-      case "table":
-      case "mermaid":
-      case "image":
-      case "formula":
-        return editorFormatting.block === type;
-    }
-  };
-
-  const convertEditorBlock = (type: DirectEditorBlockType) => {
-    const editor = editorBlockMenuEditorRef.current ?? editorRef.current;
-    const menu = editorBlockMenu;
+  const insertEditorSlashItem = (type: DirectEditorBlockType) => {
+    const editor = editorSlashMenuEditorRef.current ?? editorRef.current;
+    const menu = editorSlashMenu;
     if (!editor || !menu) return;
-
     const source = editor.value;
-    const blockRange = editor.getBlockRange(menu.lineFrom) ?? {
-      from: menu.lineFrom,
-      to: menu.lineFrom,
-    };
-    const blockFrom = Math.max(0, Math.min(blockRange.from, source.length));
-    const blockTo = Math.max(blockFrom, Math.min(blockRange.to, source.length));
-    const currentBlock = source.slice(blockFrom, blockTo);
-
-    if (menu.intent === "insert") {
-      const lineBreak = source.includes("\r\n") ? "\r\n" : "\n";
-      const blockGap = `${lineBreak}${lineBreak}`;
-      const following = source.slice(blockTo);
-      const prefix =
-        blockTo === 0 || source.slice(0, blockTo).endsWith(blockGap)
-          ? ""
-          : blockGap;
-      const suffix =
-        following.startsWith(blockGap) || !following ? "" : blockGap;
-      const converted = convertMarkdownBlockToType("/", 1, type);
-      const inserted = `${prefix}${converted.markdown}${suffix}`;
-      setEditorBlockMenu(null);
-      editor.replaceRange({
-        from: blockTo,
-        to: blockTo,
-        insert: inserted,
-        selectionFrom: blockTo + prefix.length + converted.selectionOffset,
-        selectionTo: blockTo + prefix.length + converted.selectionOffset,
-        announcement: "بلوک جدید درج شد",
-      });
+    const lineEnd = source.indexOf("\n", menu.lineFrom);
+    const lineTo = lineEnd === -1 ? source.length : lineEnd;
+    if (slashMenuQueryFromLine(source.slice(menu.lineFrom, lineTo)) === null) {
+      setEditorSlashMenu(null);
       return;
     }
-
-    setEditorBlockMenu(null);
-    const slashQuery =
-      menu.source === "slash" ? slashMenuQueryFromLine(currentBlock) : null;
-    if (isEditorBlockTypeCurrent(type) && slashQuery === null) {
-      requestAnimationFrame(() => editor.focus());
-      return;
-    }
-
-    const conversionSource = slashQuery === null ? currentBlock : "/";
-    const selectionOffset = Math.max(
-      0,
-      Math.min(
-        slashQuery === null ? editor.selectionStart - blockFrom : 1,
-        conversionSource.length,
-      ),
-    );
-    const converted = convertMarkdownBlockToType(
-      conversionSource,
-      selectionOffset,
-      type,
-    );
-    const announcement =
-      type === "paragraph"
-        ? "بلوک به متن معمولی تبدیل شد"
-        : type === "code-block"
-          ? "بلوک به کد تبدیل شد"
-          : type === "formula"
-            ? "بلوک فرمول ساخته شد"
-            : "نوع بلوک تغییر کرد";
-
+    const converted = convertMarkdownBlockToType("/", 1, type);
+    setEditorSlashMenu(null);
     editor.replaceRange({
-      from: blockFrom,
-      to: blockTo,
+      from: menu.lineFrom,
+      to: lineTo,
       insert: converted.markdown,
-      selectionFrom: blockFrom + converted.selectionOffset,
-      selectionTo: blockFrom + converted.selectionOffset,
-      announcement,
+      selectionFrom: menu.lineFrom + converted.selectionOffset,
+      selectionTo: menu.lineFrom + converted.selectionOffset,
+      announcement: "درج شد",
     });
   };
 
-  const prepareEditorBlockInsertion = () => {
-    const menu = editorBlockMenu;
-    const editor = editorBlockMenuEditorRef.current ?? editorRef.current;
+  const prepareSlashInsertion = () => {
+    const menu = editorSlashMenu;
+    const editor = editorSlashMenuEditorRef.current ?? editorRef.current;
     if (!menu || !editor) return null;
     const source = editor.value;
     const lineBreak = source.indexOf("\n", menu.lineFrom);
     const lineTo = lineBreak === -1 ? source.length : lineBreak;
     const line = source.slice(menu.lineFrom, lineTo);
-    if (menu.intent === "insert") {
-      const blockRange = editor.getBlockRange(menu.lineFrom);
-      const offset = blockRange?.to ?? editor.selectionStart;
-      editor.setSelectionRange(offset, offset, false);
-      return { editor, menu, content: source, offset };
-    }
-    if (menu.source === "slash" && slashMenuQueryFromLine(line) !== null) {
+    if (slashMenuQueryFromLine(line) !== null) {
       const offset = menu.lineFrom;
       const content = `${source.slice(0, menu.lineFrom)}${source.slice(lineTo)}`;
       editor.replaceRange({
@@ -14012,7 +13958,7 @@ function DesktopWorkspace() {
         insert: "",
         selectionFrom: offset,
         selectionTo: offset,
-        announcement: "منوی نوع بلوک بسته شد",
+        announcement: "منوی درج بسته شد",
       });
       return { editor, menu, content, offset };
     }
@@ -14031,15 +13977,15 @@ function DesktopWorkspace() {
   };
 
   const openEditorBlockHelper = (kind: "table" | "image") => {
-    const prepared = prepareEditorBlockInsertion();
+    const prepared = prepareSlashInsertion();
     if (!prepared) return;
     openEditorHelper(kind, prepared.menu.trigger);
   };
 
   const openEditorBlockMermaid = () => {
-    const prepared = prepareEditorBlockInsertion();
+    const prepared = prepareSlashInsertion();
     if (!prepared) return;
-    setEditorBlockMenu(null);
+    setEditorSlashMenu(null);
     openMermaidStudio(undefined, {
       content: prepared.content,
       offset: prepared.offset,
@@ -14047,17 +13993,17 @@ function DesktopWorkspace() {
   };
 
   const openEditorBlockFormula = () => {
-    const menu = editorBlockMenu;
+    const menu = editorSlashMenu;
     if (!menu) return;
     const existing = formulaBlockAtOffset(formulaBlocks, menu.lineFrom);
     if (existing) {
-      setEditorBlockMenu(null);
+      setEditorSlashMenu(null);
       openFormulaStudio(existing);
       return;
     }
-    const prepared = prepareEditorBlockInsertion();
+    const prepared = prepareSlashInsertion();
     if (!prepared) return;
-    setEditorBlockMenu(null);
+    setEditorSlashMenu(null);
     openFormulaStudio(undefined, {
       content: prepared.content,
       offset: prepared.offset,
@@ -14075,9 +14021,9 @@ function DesktopWorkspace() {
       setSaveModalOpen(true);
       return;
     }
-    const prepared = prepareEditorBlockInsertion();
+    const prepared = prepareSlashInsertion();
     if (!prepared) return;
-    setEditorBlockMenu(null);
+    setEditorSlashMenu(null);
     try {
       const selected = await desktop.chooseAudioAsset(activeDocumentPath);
       if (!selected) return;
@@ -14123,7 +14069,7 @@ function DesktopWorkspace() {
     }
   };
 
-  const chooseEditorBlockMenuItem = (item: SlashMenuItem) => {
+  const chooseEditorSlashMenuItem = (item: SlashMenuItem) => {
     switch (item.type) {
       case "table":
       case "image":
@@ -14139,11 +14085,11 @@ function DesktopWorkspace() {
         void openEditorBlockAudio();
         return;
       default:
-        convertEditorBlock(item.type);
+        insertEditorSlashItem(item.type);
     }
   };
 
-  const handleEditorBlockMenuKeyDown = (
+  const handleEditorSlashMenuKeyDown = (
     event: ReactKeyboardEvent<HTMLDivElement>,
   ) => {
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
@@ -14151,7 +14097,7 @@ function DesktopWorkspace() {
     }
     const items = Array.from(
       event.currentTarget.querySelectorAll<HTMLButtonElement>(
-        '[role="menuitemradio"]',
+        '[role="menuitem"]',
       ),
     );
     if (!items.length) return;
@@ -14249,65 +14195,32 @@ function DesktopWorkspace() {
     items[nextIndex]?.focus();
   };
 
-  const openEditorBlockMenu = (
-    lineFrom: number,
-    trigger: HTMLElement,
-    source: "gutter" | "slash" | "toolbar" = "gutter",
-    intent: "convert" | "insert" = "convert",
-  ) => {
-    const triggerRect = trigger.getBoundingClientRect();
-    const triggerEditor = trigger.closest("#writing-editor")
-      ? writingEditorRef.current
-      : editorRef.current;
-    if (!triggerEditor) return;
-    editorBlockMenuEditorRef.current = triggerEditor;
-    const caretAnchor =
-      source === "slash" && trigger.classList.contains("cm-editor")
-        ? triggerEditor.getSelectionAnchor()
-        : null;
+  const openEditorSlashMenu = (lineFrom: number, trigger: HTMLElement) => {
+    const editor = trigger.closest("#writing-editor")
+      ? writingEditorRef.current : editorRef.current;
+    if (!editor) return;
+    const lineTo = editor.value.indexOf("\n", lineFrom);
+    const query = slashMenuQueryFromLine(editor.value.slice(
+      lineFrom, lineTo === -1 ? editor.value.length : lineTo,
+    ));
+    if (query === null) return;
+    editorSlashMenuEditorRef.current = editor;
+    const anchor = editor.getSelectionAnchor();
+    const bounds = trigger.getBoundingClientRect();
     const menuWidth = 320;
-    const menuHeight =
-      source === "toolbar"
-        ? 474
-        : source === "slash"
-          ? Math.min(506, Math.max(0, window.innerHeight - 32))
-          : 378;
-    const maximumX = Math.max(12, window.innerWidth - menuWidth - 12);
-    const x = Math.max(
-      12,
-      Math.min(
-        caretAnchor
-          ? caretAnchor.clientX - menuWidth / 2
-          : triggerRect.left - menuWidth,
-        maximumX,
-      ),
-    );
-    const preferredY =
-      source === "toolbar"
-        ? triggerRect.top - menuHeight - 12
-        : caretAnchor
-          ? caretAnchor.clientY + 20
-          : triggerRect.top - 152;
-    const y = Math.max(
-      12,
-      Math.min(preferredY, window.innerHeight - menuHeight - 12),
-    );
+    const menuHeight = Math.min(506, Math.max(0, window.innerHeight - 32));
+    const x = Math.max(12, Math.min(
+      (anchor?.clientX ?? bounds.left) - menuWidth / 2,
+      window.innerWidth - menuWidth - 12,
+    ));
+    const y = Math.max(12, Math.min(
+      (anchor?.clientY ?? bounds.top) + 12,
+      window.innerHeight - menuHeight - 12,
+    ));
     setEditorToolMenuOpen(false);
     setEditorHelper(null);
     setEditorSelectionMenuPosition(null);
-    setEditorBlockMenu({ lineFrom, x, y, trigger, source, intent, query: "" });
-    if (source !== "slash") {
-      requestAnimationFrame(() => {
-        const menu = editorBlockMenuRef.current;
-        const selected = menu?.querySelector<HTMLButtonElement>(
-          '[role="menuitemradio"][aria-checked="true"]',
-        );
-        (
-          selected ??
-          menu?.querySelector<HTMLButtonElement>('[role="menuitemradio"]')
-        )?.focus();
-      });
-    }
+    setEditorSlashMenu({ lineFrom, x, y, trigger, query });
   };
 
   const keyboardCommandHandlers = ALL_COMMAND_IDS.reduce(
@@ -14333,10 +14246,7 @@ function DesktopWorkspace() {
       Boolean(
         editorSelectionMenuRef.current ||
         document.querySelector(".editor-selection-mini-menu") ||
-        (editorRef.current &&
-          (editorRef.current.tableCellSelection ||
-            editorRef.current.selectionStart !==
-              editorRef.current.selectionEnd)),
+        hasTextSelection(),
       ),
     handlers: keyboardCommandHandlers,
     isCommandEnabled,
@@ -14372,13 +14282,12 @@ function DesktopWorkspace() {
       return;
     }
     const target = event.target;
-    if (!(target instanceof Node) || !editorRef.current?.contains(target)) {
+    if (!(target instanceof Node) || !activeTextEditor()?.contains(target)) {
       return;
     }
     if (
       !document.querySelector(".editor-selection-mini-menu") &&
-      !editorRef.current.tableCellSelection &&
-      editorRef.current.selectionStart === editorRef.current.selectionEnd
+      !hasTextSelection()
     ) {
       return;
     }
@@ -14737,7 +14646,13 @@ function DesktopWorkspace() {
     !readingMode && desktopPaneMode === "preview";
   const previewPaneCollapsed =
     !readingMode && desktopPaneMode === "editor";
+  const paper = writingColors(writingPreferences, themeMode === "dark");
+  const customPaper = !!(writingPreferences.background || writingPreferences.color);
   const workspacePaneStyle = {
+    "--writing-paper": customPaper ? paper.background : undefined,
+    "--writing-ink": customPaper ? paper.color : undefined,
+    "--writing-size": writingPreferences.fontSize ? `${writingPreferences.fontSize}px` : undefined,
+    "--writing-spacing": writingPreferences.lineHeight,
     "--preview-pane-track":
       effectivePaneMode === "editor"
         ? "0fr"
@@ -14999,7 +14914,7 @@ function DesktopWorkspace() {
       } ${exportModalOpen ? "has-export-dialog" : ""} ${
         modeSwipeTarget ? `is-mode-swipe-to-${modeSwipeTarget}` : ""
       }`}
-      data-hydrated={hydrated && paneLayoutHydrated ? "true" : "false"}
+      data-hydrated={hydrated ? "true" : "false"}
       style={workspaceFrameStyle}
       onKeyDownCapture={handleAppKeyDownCapture}
     >
@@ -15887,6 +15802,8 @@ function DesktopWorkspace() {
                       : undefined
           }
           style={workspacePaneStyle}
+          data-writing-colors={customPaper || undefined}
+          data-writing-size={writingPreferences.fontSize ?? undefined}
           data-pane-layout={effectivePaneMode}
           data-collapse-candidate={paneCollapseCandidate ?? undefined}
           inert={libraryOpen && libraryIsModal ? true : undefined}
@@ -15989,7 +15906,6 @@ function DesktopWorkspace() {
           )}
 
           <section
-            ref={editorPaneRef}
             className={`work-pane editor-pane  ${editorPaneCollapsed ? "is-pane-collapsed" : ""}`}
             data-pane-state={
               activeSplitPane === "editor" ? "active" : "default"
@@ -15999,8 +15915,8 @@ function DesktopWorkspace() {
             }
             aria-hidden={editorPaneCollapsed || undefined}
             inert={editorPaneCollapsed ? true : undefined}
-            onFocusCapture={() => setActiveSplitPane("editor")}
-            onPointerDownCapture={() => setActiveSplitPane("editor")}
+            onFocusCapture={() => { lastWritingPane.current = "editor"; setActiveSplitPane("editor"); }}
+            onPointerDownCapture={() => { lastWritingPane.current = "editor"; setActiveSplitPane("editor"); }}
             onWheelCapture={() => setActiveSplitPane("editor")}
           >
             <div
@@ -16120,7 +16036,7 @@ function DesktopWorkspace() {
                   className="format-tool-overflow"
                   type="button"
                   onClick={() => {
-                    setEditorBlockMenu(null);
+                    setEditorSlashMenu(null);
                     setEditorHelper(null);
                     setEditorToolMenuOpen((current) => !current);
                     requestAnimationFrame(() =>
@@ -16304,7 +16220,7 @@ function DesktopWorkspace() {
             </div>
 
             <div className="editor-surface">
-              {hydrated && paneLayoutHydrated && !readingMode && (
+              {!readingMode && (
                 <Suspense
                   fallback={
                     <div
@@ -16322,21 +16238,12 @@ function DesktopWorkspace() {
                     commandPlatform={commandEnvironment.platform}
                     value={content}
                     mode={activeEditorMode === "live" ? "live" : "source"}
-                    contextualHintsVisible={
-                      codeViewPreferences.contextualHintsVisible
-                    }
+                    writingLayout={writingPreferences}
                     lineDirection={codeViewPreferences.lineDirection}
-                    writingBlockGutter={
-                      !readingMode &&
-                      !isInitialWorkspace &&
-                      activeEditorMode === "live"
-                    }
-                    writingBlockMenuOpen={Boolean(editorBlockMenu)}
                     livePreviewEnabled={LIVE_EDIT_FEATURE_ENABLED}
                     onLivePreviewFailure={handleLivePreviewFailure}
                     onOpenMermaidStudio={openEditorMermaidBlock}
                     onOpenFormulaStudio={openEditorFormulaBlock}
-                    onOpenAiForBlock={(block) => openAiForBlock(block, "main")}
                     resolveLiveImage={resolveEditorLiveImage}
                     resolveLiveAudio={resolveAudioSource}
                     onOpenAudioTranscription={(audio) =>
@@ -16347,12 +16254,11 @@ function DesktopWorkspace() {
                     documentSnapshot={documentTextSnapshot}
                     onScroll={() => {
                       setEditorSelectionMenuPosition(null);
-                      setEditorBlockMenu(null);
                       handleSyncedScroll("editor");
                     }}
-                    onSelectionChange={captureEditorSelection}
+                    onSelectionChange={(pointer) => captureEditorSelection(pointer, false, editorRef.current)}
                     onContextChange={setEditorFormatting}
-                    onBlockMenu={openEditorBlockMenu}
+                    onSlashMenu={openEditorSlashMenu}
                     transformPastedText={normalizePersianMarkdown}
                     ariaDescribedBy="editor-hint editor-copy-contract"
                   />
@@ -16502,49 +16408,41 @@ function DesktopWorkspace() {
                   )}
                 </div>
               )}
-            {editorBlockMenu && (
+            {editorSlashMenu && (
               <div
-                ref={editorBlockMenuRef}
-                className={`editor-block-menu is-${editorBlockMenu.source}`}
+                ref={editorSlashMenuRef}
+                className="editor-slash-menu is-slash"
                 role="menu"
-                aria-label="نوع بلوک"
-                style={{ left: editorBlockMenu.x, top: editorBlockMenu.y }}
-                onKeyDown={handleEditorBlockMenuKeyDown}
+                aria-label="درج با /"
+                style={{ left: editorSlashMenu.x, top: editorSlashMenu.y }}
+                onKeyDown={handleEditorSlashMenuKeyDown}
               >
                 <div className="editor-context-menu-heading">
                   <span>
-                    {editorBlockMenu.intent === "insert"
-                      ? "درج بلوک"
-                      : "نوع بلوک"}
+                    درج با /
                   </span>
-                  {editorBlockMenu.source === "slash" && (
-                    <small dir="ltr">/{editorBlockMenu.query}</small>
-                  )}
+                  <small dir="ltr">/{editorSlashMenu.query}</small>
                 </div>
-                <div className="editor-block-menu-options">
-                  {editorBlockMenuItems.map((item, index) => {
+                <div className="editor-slash-menu-options">
+                  {editorSlashMenuItems.map((item, index) => {
                     const Icon = EDITOR_BLOCK_TYPE_ICONS[item.type];
                     const showDivider =
                       index > 0 &&
-                      editorBlockMenuItems[index - 1]?.group !== item.group;
+                      editorSlashMenuItems[index - 1]?.group !== item.group;
                     return [
                       showDivider ? (
                         <div
                           key={`${item.type}-divider`}
-                          className="editor-block-menu-divider"
+                          className="editor-slash-menu-divider"
                           role="separator"
                         />
                       ) : null,
                       <button
                         key={item.type}
                         type="button"
-                        role="menuitemradio"
-                        data-block-type={item.type}
-                        aria-checked={
-                          editorBlockMenu.intent === "convert" &&
-                          isEditorBlockTypeCurrent(item.type)
-                        }
-                        onClick={() => chooseEditorBlockMenuItem(item)}
+                        role="menuitem"
+                        data-insert-type={item.type}
+                        onClick={() => chooseEditorSlashMenuItem(item)}
                       >
                         <Icon size={18} aria-hidden="true" />
                         <span>{item.title}</span>
@@ -16552,9 +16450,9 @@ function DesktopWorkspace() {
                       </button>,
                     ];
                   })}
-                  {!editorBlockMenuItems.length && (
-                    <p className="editor-block-menu-empty" role="status">
-                      نوع بلاکی پیدا نشد
+                  {!editorSlashMenuItems.length && (
+                    <p className="editor-slash-menu-empty" role="status">
+                      گزینه‌ای پیدا نشد
                     </p>
                   )}
                 </div>
@@ -16672,178 +16570,6 @@ function DesktopWorkspace() {
               </div>
             )}
 
-            {editorSelectionMenuPosition && (
-              <div
-                ref={editorSelectionMenuRef}
-                className={`selection-mini-menu editor-selection-mini-menu is-${editorSelectionMenuPosition.placement}`}
-                role="toolbar"
-                aria-label="قالب‌بندی متن انتخاب‌شده"
-                aria-orientation="horizontal"
-                aria-keyshortcuts={commandAriaKeyShortcuts(
-                  "focus.selectionToolbar",
-                  commandEnvironment,
-                )}
-                style={
-                  {
-                    left: editorSelectionMenuPosition.x,
-                    top: editorSelectionMenuPosition.y,
-                  } as React.CSSProperties
-                }
-                onPointerDown={(event) => {
-                  event.preventDefault();
-                }}
-                onKeyDown={handleEditorSelectionToolbarKeyDown}
-              >
-                {EDITOR_SELECTION_PRIMARY_COMMANDS.map((item, index) => {
-                  const Icon = item.icon;
-                  const showSeparator =
-                    index > 0 &&
-                    EDITOR_SELECTION_PRIMARY_COMMANDS[index - 1]?.group !==
-                      item.group;
-                  return [
-                    showSeparator ? (
-                      <span
-                        key={`${item.id}-separator`}
-                        className="editor-selection-separator"
-                        role="separator"
-                        aria-orientation="vertical"
-                      />
-                    ) : null,
-                    <button
-                      key={item.id}
-                      ref={(node) => {
-                        editorSelectionActionRefs.current[index] = node;
-                        if (item.id === "annotation.comment") {
-                          commentButtonRef.current = node;
-                        }
-                      }}
-                      className="editor-mini-action"
-                      type="button"
-                      tabIndex={index === editorSelectionActionIndex ? 0 : -1}
-                      data-command-id={item.id}
-                      onClick={() => runEditorSelectionAction(item.id)}
-                      onFocus={() => setEditorSelectionActionIndex(index)}
-                      aria-label={item.label}
-                      aria-keyshortcuts={
-                        item.id === "clipboard.copy"
-                          ? "Control+C Meta+C"
-                          : item.id === "clipboard.paste"
-                            ? "Control+V Meta+V"
-                            : commandAriaKeyShortcuts(
-                                item.id,
-                                commandEnvironment,
-                              )
-                      }
-                      title={
-                        item.id === "clipboard.copy"
-                          ? "کپی (Ctrl+C)"
-                          : item.id === "clipboard.paste"
-                            ? "جای‌گذاری (Ctrl+V)"
-                            : commandTitle(item.id, commandEnvironment)
-                      }
-                    >
-                      <Icon size={17} aria-hidden="true" />
-                      <span className="visually-hidden">{item.label}</span>
-                    </button>,
-                  ];
-                })}
-                <span
-                  className="editor-selection-separator"
-                  role="separator"
-                  aria-orientation="vertical"
-                />
-                <button
-                  ref={(node) => {
-                    editorSelectionActionRefs.current[
-                      EDITOR_SELECTION_PRIMARY_COMMANDS.length
-                    ] = node;
-                  }}
-                  className="magic-wand-trigger editor-mini-action editor-selection-ai-trigger"
-                  type="button"
-                  tabIndex={
-                    editorSelectionActionIndex ===
-                    EDITOR_SELECTION_PRIMARY_COMMANDS.length
-                      ? 0
-                      : -1
-                  }
-                  onClick={openAiForSelection}
-                  onFocus={() =>
-                    setEditorSelectionActionIndex(
-                      EDITOR_SELECTION_PRIMARY_COMMANDS.length,
-                    )
-                  }
-                  aria-label="گفت‌وگو دربارهٔ متن انتخاب‌شده"
-                  title="راوی هوشمند"
-                >
-                  <MagicWandIcon size={17} />
-                </button>
-                <button
-                  ref={(node) => {
-                    editorSelectionActionRefs.current[
-                      EDITOR_SELECTION_PRIMARY_COMMANDS.length + 1
-                    ] = node;
-                  }}
-                  className="editor-mini-action editor-selection-more-trigger"
-                  type="button"
-                  tabIndex={
-                    editorSelectionActionIndex ===
-                    EDITOR_SELECTION_PRIMARY_COMMANDS.length + 1
-                      ? 0
-                      : -1
-                  }
-                  aria-label="ابزارهای بیشتر"
-                  aria-haspopup="menu"
-                  aria-expanded={editorSelectionMoreOpen}
-                  onClick={() =>
-                    editorSelectionMoreOpen
-                      ? setEditorSelectionMoreOpen(false)
-                      : openEditorSelectionMore()
-                  }
-                  onFocus={() =>
-                    setEditorSelectionActionIndex(
-                      EDITOR_SELECTION_PRIMARY_COMMANDS.length + 1,
-                    )
-                  }
-                  title="ابزارهای بیشتر"
-                >
-                  <Ellipsis size={18} aria-hidden="true" />
-                </button>
-                {editorSelectionMoreOpen && (
-                  <div
-                    className="editor-selection-more-menu"
-                    role="menu"
-                    aria-label="ابزارهای بیشتر متن انتخاب‌شده"
-                    onKeyDown={handleEditorSelectionMoreKeyDown}
-                  >
-                    {EDITOR_SELECTION_MORE_COMMANDS.map((item, index) => {
-                      const Icon = item.icon;
-                      return (
-                        <button
-                          key={item.id}
-                          ref={(node) => {
-                            editorSelectionMoreActionRefs.current[index] = node;
-                            if (item.id === "annotation.comment") {
-                              commentButtonRef.current = node;
-                            }
-                          }}
-                          type="button"
-                          role="menuitem"
-                          tabIndex={index === editorSelectionMoreIndex ? 0 : -1}
-                          onClick={() => {
-                            setEditorSelectionMoreOpen(false);
-                            runEditorSelectionAction(item.id);
-                          }}
-                          onFocus={() => setEditorSelectionMoreIndex(index)}
-                        >
-                          <Icon size={17} aria-hidden="true" />
-                          <span>{item.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
             <div className="visually-hidden">
               <span id="editor-hint">ویرایشگر Markdown با جهت هوشمند سطر.</span>
               <span id="editor-copy-contract">
@@ -16852,6 +16578,179 @@ function DesktopWorkspace() {
               </span>
             </div>
           </section>
+
+          {editorSelectionMenuPosition && (
+            <div
+              ref={editorSelectionMenuRef}
+              className={`selection-mini-menu editor-selection-mini-menu is-${editorSelectionMenuPosition.placement}`}
+              role="toolbar"
+              aria-label="قالب‌بندی متن انتخاب‌شده"
+              aria-orientation="horizontal"
+              aria-keyshortcuts={commandAriaKeyShortcuts(
+                "focus.selectionToolbar",
+                commandEnvironment,
+              )}
+              style={
+                {
+                  left: editorSelectionMenuPosition.x,
+                  top: editorSelectionMenuPosition.y,
+                } as React.CSSProperties
+              }
+              onPointerDown={(event) => {
+                event.preventDefault();
+              }}
+              onKeyDown={handleEditorSelectionToolbarKeyDown}
+            >
+              {EDITOR_SELECTION_PRIMARY_COMMANDS.map((item, index) => {
+                const Icon = item.icon;
+                const showSeparator =
+                  index > 0 &&
+                  EDITOR_SELECTION_PRIMARY_COMMANDS[index - 1]?.group !==
+                    item.group;
+                return [
+                  showSeparator ? (
+                    <span
+                      key={`${item.id}-separator`}
+                      className="editor-selection-separator"
+                      role="separator"
+                      aria-orientation="vertical"
+                    />
+                  ) : null,
+                  <button
+                    key={item.id}
+                    ref={(node) => {
+                      editorSelectionActionRefs.current[index] = node;
+                      if (item.id === "annotation.comment") {
+                        commentButtonRef.current = node;
+                      }
+                    }}
+                    className="editor-mini-action"
+                    type="button"
+                    tabIndex={index === editorSelectionActionIndex ? 0 : -1}
+                    data-command-id={item.id}
+                    onClick={() => runEditorSelectionAction(item.id)}
+                    onFocus={() => setEditorSelectionActionIndex(index)}
+                    aria-label={item.label}
+                    aria-keyshortcuts={
+                      item.id === "clipboard.copy"
+                        ? "Control+C Meta+C"
+                        : item.id === "clipboard.paste"
+                          ? "Control+V Meta+V"
+                          : commandAriaKeyShortcuts(
+                              item.id,
+                              commandEnvironment,
+                            )
+                    }
+                    title={
+                      item.id === "clipboard.copy"
+                        ? "کپی (Ctrl+C)"
+                        : item.id === "clipboard.paste"
+                          ? "جای‌گذاری (Ctrl+V)"
+                          : commandTitle(item.id, commandEnvironment)
+                    }
+                  >
+                    <Icon size={17} aria-hidden="true" />
+                    <span className="visually-hidden">{item.label}</span>
+                  </button>,
+                ];
+              })}
+              <span
+                className="editor-selection-separator"
+                role="separator"
+                aria-orientation="vertical"
+              />
+              <button
+                ref={(node) => {
+                  editorSelectionActionRefs.current[
+                    EDITOR_SELECTION_PRIMARY_COMMANDS.length
+                  ] = node;
+                }}
+                className="magic-wand-trigger editor-mini-action editor-selection-ai-trigger"
+                type="button"
+                tabIndex={
+                  editorSelectionActionIndex ===
+                  EDITOR_SELECTION_PRIMARY_COMMANDS.length
+                    ? 0
+                    : -1
+                }
+                onClick={openAiForSelection}
+                onFocus={() =>
+                  setEditorSelectionActionIndex(
+                    EDITOR_SELECTION_PRIMARY_COMMANDS.length,
+                  )
+                }
+                aria-label="گفت‌وگو دربارهٔ متن انتخاب‌شده"
+                title="راوی هوشمند"
+              >
+                <MagicWandIcon size={17} />
+              </button>
+              <button
+                ref={(node) => {
+                  editorSelectionActionRefs.current[
+                    EDITOR_SELECTION_PRIMARY_COMMANDS.length + 1
+                  ] = node;
+                }}
+                className="editor-mini-action editor-selection-more-trigger"
+                type="button"
+                tabIndex={
+                  editorSelectionActionIndex ===
+                  EDITOR_SELECTION_PRIMARY_COMMANDS.length + 1
+                    ? 0
+                    : -1
+                }
+                aria-label="ابزارهای بیشتر"
+                aria-haspopup="menu"
+                aria-expanded={editorSelectionMoreOpen}
+                onClick={() =>
+                  editorSelectionMoreOpen
+                    ? setEditorSelectionMoreOpen(false)
+                    : openEditorSelectionMore()
+                }
+                onFocus={() =>
+                  setEditorSelectionActionIndex(
+                    EDITOR_SELECTION_PRIMARY_COMMANDS.length + 1,
+                  )
+                }
+                title="ابزارهای بیشتر"
+              >
+                <Ellipsis size={18} aria-hidden="true" />
+              </button>
+              {editorSelectionMoreOpen && (
+                <div
+                  className="editor-selection-more-menu"
+                  role="menu"
+                  aria-label="ابزارهای بیشتر متن انتخاب‌شده"
+                  onKeyDown={handleEditorSelectionMoreKeyDown}
+                >
+                  {EDITOR_SELECTION_MORE_COMMANDS.map((item, index) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        ref={(node) => {
+                          editorSelectionMoreActionRefs.current[index] = node;
+                          if (item.id === "annotation.comment") {
+                            commentButtonRef.current = node;
+                          }
+                        }}
+                        type="button"
+                        role="menuitem"
+                        tabIndex={index === editorSelectionMoreIndex ? 0 : -1}
+                        onClick={() => {
+                          setEditorSelectionMoreOpen(false);
+                          runEditorSelectionAction(item.id);
+                        }}
+                        onFocus={() => setEditorSelectionMoreIndex(index)}
+                      >
+                        <Icon size={17} aria-hidden="true" />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           <div
             className={`registration-spine ${
@@ -16959,12 +16858,12 @@ function DesktopWorkspace() {
               activeSplitPane === "preview" ? "active" : "default"
             }
             aria-label={
-              splitWorkspaceActive ? "نوشتن بلاکی" : "پیش‌نمایش Markdown"
+              splitWorkspaceActive ? "ویرایش روان" : "پیش‌نمایش Markdown"
             }
             aria-hidden={previewPaneCollapsed || undefined}
             inert={previewPaneCollapsed ? true : undefined}
-            onFocusCapture={() => setActiveSplitPane("preview")}
-            onPointerDownCapture={() => setActiveSplitPane("preview")}
+            onFocusCapture={() => { lastWritingPane.current = "preview"; setActiveSplitPane("preview"); }}
+            onPointerDownCapture={() => { lastWritingPane.current = "preview"; setActiveSplitPane("preview"); }}
             onWheelCapture={() => setActiveSplitPane("preview")}
           >
             <div
@@ -17033,7 +16932,7 @@ function DesktopWorkspace() {
               </div>
             </div>
 
-            {hydrated && paneLayoutHydrated && splitWorkspaceActive && !readingMode ? (
+            {splitWorkspaceActive && !readingMode ? (
               <div className="split-writing-surface">
                 <Suspense
                   fallback={
@@ -17050,21 +16949,14 @@ function DesktopWorkspace() {
                     id="writing-editor"
                     ref={writingEditorRef}
                     className="split-writing-editor"
+                    writingLayout={writingPreferences}
                     commandPlatform={commandEnvironment.platform}
                     value={content}
                     mode="live"
-                    contextualHintsVisible={
-                      codeViewPreferences.contextualHintsVisible
-                    }
-                    writingBlockGutter
-                    writingBlockMenuOpen={Boolean(editorBlockMenu)}
                     livePreviewEnabled={LIVE_EDIT_FEATURE_ENABLED}
                     onLivePreviewFailure={handleLivePreviewFailure}
                     onOpenMermaidStudio={openEditorMermaidBlock}
                     onOpenFormulaStudio={openEditorFormulaBlock}
-                    onOpenAiForBlock={(block) =>
-                      openAiForBlock(block, "writing")
-                    }
                     resolveLiveImage={resolveEditorLiveImage}
                     resolveLiveAudio={resolveAudioSource}
                     onOpenAudioTranscription={(audio) =>
@@ -17075,12 +16967,11 @@ function DesktopWorkspace() {
                     documentSnapshot={documentTextSnapshot}
                     onScroll={() => {
                       setEditorSelectionMenuPosition(null);
-                      setEditorBlockMenu(null);
                       handleSyncedScroll("preview");
                     }}
-                    onSelectionChange={() => setActiveSplitPane("preview")}
+                    onSelectionChange={(pointer) => captureEditorSelection(pointer, false, writingEditorRef.current)}
                     onContextChange={setEditorFormatting}
-                    onBlockMenu={openEditorBlockMenu}
+                    onSlashMenu={openEditorSlashMenu}
                     transformPastedText={normalizePersianMarkdown}
                     ariaDescribedBy="editor-hint editor-copy-contract"
                   />
@@ -17249,8 +17140,8 @@ function DesktopWorkspace() {
                               {readingDocumentKicker}
                             </p>
                           )}
-                          {hydrated && paneLayoutHydrated && (!previewPaneCollapsed || !deferLargePreview || pdfExportActive) && renderedMarkdownPreview}
-                          {!previewPaneCollapsed && progressivePreview && !pdfExportActive && (
+                          {renderedMarkdownPreview}
+                          {progressivePreview && !pdfExportActive && (
                             <div
                               ref={progressiveRenderSentinelRef}
                               className="progressive-render-status"
@@ -18730,6 +18621,9 @@ function DesktopWorkspace() {
             environment={commandEnvironment}
             codeViewPreferences={codeViewPreferences}
             onCodeViewPreferencesChange={setCodeViewPreferences}
+            writingPreferences={writingPreferences}
+            onWritingPreferencesChange={updateWritingPreferences}
+            dark={themeMode === "dark"}
             appearancePreferences={appearancePreferences}
             onAppearancePreferencesChange={commitAppearancePreferences}
             generalPreferences={generalPreferences}

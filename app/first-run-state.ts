@@ -26,17 +26,20 @@ const PROVIDER_IDS: readonly BackupProviderId[] = [
   "proton-drive",
 ];
 
+export const FIRST_RUN_STORAGE_KEY = "raavi:first-run-onboarding:v1";
+
 export function chatGPTStateFromConnection(
   status: CodexConnectionStatus,
 ): FirstRunChatGPTState {
   return status.state;
 }
 
-export function shouldAutoOpenFirstRun(
-  installation: { firstLaunch: boolean },
-  completed: boolean,
-) {
-  return installation.firstLaunch && !completed;
+export function shouldAutoOpenFirstRun(savedCompletion: string | null | undefined) {
+  try {
+    return JSON.parse(savedCompletion ?? "null")?.completed !== true;
+  } catch {
+    return true;
+  }
 }
 
 export function firstRunProviderSelection(

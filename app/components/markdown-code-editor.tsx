@@ -5,6 +5,10 @@ import type { DocumentEdit, DocumentChange, DocumentTextSnapshot } from "../work
 
 import {
   defaultKeymap,
+  cursorLineEnd,
+  cursorLineStart,
+  selectLineEnd,
+  selectLineStart,
   history,
   indentLess,
   indentMore,
@@ -40,20 +44,15 @@ import {
 } from "@codemirror/search";
 import {
   Compartment,
+  EditorSelection,
   EditorState,
   Facet,
   Prec,
-  StateEffect,
-  StateField,
   Transaction,
 } from "@codemirror/state";
 import {
-  Decoration,
-  type DecorationSet,
   dropCursor,
   EditorView,
-  gutter,
-  GutterMarker,
   highlightActiveLine,
   highlightActiveLineGutter,
   highlightSpecialChars,
@@ -61,14 +60,14 @@ import {
   lineNumbers,
   type Panel,
   type ViewUpdate,
-  WidgetType,
 } from "@codemirror/view";
 import type { SingleEditorMode } from "../editor/mode";
 import {
-  activeEditingBlockRange,
-  activeEditingBlockRangeExtension,
+  activeEditingLineRange,
   createLivePreviewExtension,
-  setActiveEditingBlockRange,
+  documentFormulas,
+  holdPreviewForSelection,
+  selectionPreview,
   type LivePreviewFailure,
   viewportDirectionExtension,
 } from "../editor/live-preview";
@@ -80,30 +79,13 @@ import {
   resolveMarkdownBlockRange,
 } from "../editor/rich-blocks";
 import {
-  markdownListItemAt,
-  parseMarkdownListBlock,
   planMarkdownEmptyListItemDeletion,
   planMarkdownListIndentation,
   planMarkdownListItemInsertion,
   planMarkdownListItemMove,
-  planMarkdownListItemMoveTo,
   planMarkdownListItemSoftBreak,
   type MarkdownListEditPlan,
 } from "../editor/list-blocks";
-import {
-  createStructuralBlockOperations,
-  type StructuralBlockId,
-  type StructuralBlockOperation,
-  type StructuralMoveDirection,
-} from "../editor/block-operations";
-import {
-  clearStructuralBlockSelection,
-  setStructuralBlockSelection,
-  structuralBlockSelection,
-  structuralBlockSelectionField,
-  transactionChangesStructuralBlockSelection,
-  type StructuralBlockSelection,
-} from "../editor/block-selection";
 import {
   closeBrackets,
   closeBracketsKeymap,
@@ -120,13 +102,43 @@ import {
 import type { SemanticDocumentAnchor } from "../context/semantic-anchor";
 import type { CommandPlatform } from "../keyboard/command-registry";
 import type { CodeViewLineDirection } from "../editor/code-view-preferences";
-import { contextualShortcutsFor } from "../editor/contextual-shortcuts";
 import { mixedScriptWordRangeAt } from "../editor/text-selection";
-import { GripVertical, Notes } from "../icons/material-symbols";
 import { MATERIAL_SYMBOL_PATHS } from "../icons/material-symbol-paths";
-import { MagicWandTrigger } from "./magic-wand-trigger";
 
 const KEYBOARD_READING_BAND_RATIO = 0.32;
+
+// CodeMirror treats a rendered grid as one replacement. Map its rows to
+// Markdown lines explicitly so the two panes can follow the same row.
+function tableRowAtProbe(view: EditorView, probeY: number) {
+  for (const grid of view.contentDOM.querySelectorAll<HTMLElement>(".cm-rich-table[data-table-from]")) {
+    const bounds = grid.getBoundingClientRect();
+    if (probeY < bounds.top || probeY >= bounds.bottom) continue;
+    const rows = grid.querySelector("table")?.rows;
+    if (!rows?.length) continue;
+    let low = 0, high = rows.length - 1;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (rows[mid].getBoundingClientRect().bottom <= probeY) low = mid + 1;
+      else high = mid;
+    }
+    const start = view.state.doc.lineAt(Number(grid.dataset.tableFrom)).number;
+    // Row zero is the header. The separator occupies a source line only.
+    const number = start + (low ? low + 1 : 0);
+    if (number <= view.state.doc.lines) {
+      return { from: view.state.doc.line(number).from, top: rows[low].getBoundingClientRect().top };
+    }
+  }
+  return null;
+}
+
+function tableRowAtSource(view: EditorView, position: number) {
+  for (const grid of view.contentDOM.querySelectorAll<HTMLElement>(".cm-rich-table[data-table-from]")) {
+    const from = Number(grid.dataset.tableFrom);
+    if (position < from || position > Number(grid.dataset.richBlockTo)) continue;
+    const delta = view.state.doc.lineAt(position).number - view.state.doc.lineAt(from).number;
+    return grid.querySelector("table")?.rows[Math.max(0, delta - 1)];
+  }
+}
 
 function keyboardReadingBandMargin(view: EditorView) {
   return Math.round(view.scrollDOM.clientHeight * KEYBOARD_READING_BAND_RATIO);
@@ -228,16 +240,13 @@ type MarkdownCodeEditorProps = {
   livePreviewEnabled?: boolean;
   lineDirection?: CodeViewLineDirection;
   mode: SingleEditorMode;
-  contextualHintsVisible?: boolean;
-  writingBlockGutter?: boolean;
-  writingBlockMenuOpen?: boolean;
+  writingLayout?: { fontSize: number | null; lineHeight: number };
   onChange: (value: string) => void;
   onDocumentChange?: (edit: DocumentEdit) => void;
   documentSnapshot?: DocumentTextSnapshot;
-  onBlockMenu?: (
+  onSlashMenu?: (
     lineFrom: number,
     trigger: HTMLElement,
-    source?: "gutter" | "slash",
   ) => void;
   onContextChange?: (context: EditorFormattingContext) => void;
   onLivePreviewFailure?: (failure: LivePreviewFailure) => void;
@@ -252,11 +261,6 @@ type MarkdownCodeEditorProps = {
     from: number,
     to: number,
   ) => void;
-  onOpenAiForBlock?: (block: {
-    from: number;
-    to: number;
-    content: string;
-  }) => void;
   onScroll: () => void;
   onSelectionChange: (pointer?: {
     clientX: number;
@@ -272,184 +276,10 @@ type MarkdownCodeEditorProps = {
 
 type DoubleClickAnchor = {
   position: number;
-  blockFrom: number;
-  blockTo: number;
   clientX: number;
   clientY: number;
   capturedAt: number;
 };
-
-class ContextualShortcutHintsWidget extends WidgetType {
-  constructor(
-    readonly hints: ReturnType<typeof contextualShortcutsFor>,
-  ) {
-    super();
-  }
-
-  eq(other: WidgetType) {
-    return (
-      other instanceof ContextualShortcutHintsWidget &&
-      other.hints.length === this.hints.length &&
-      other.hints.every(
-        (hint, index) =>
-          hint.keys === this.hints[index]?.keys &&
-          hint.label === this.hints[index]?.label,
-      )
-    );
-  }
-
-  toDOM() {
-    const hint = document.createElement("div");
-    hint.className = "cm-contextual-shortcut-hint";
-    hint.dir = "rtl";
-    hint.setAttribute("role", "note");
-    hint.setAttribute("aria-label", "میان‌برهای بلاک فعال");
-    this.hints.forEach((item, index) => {
-      if (index > 0) {
-        const separator = document.createElement("span");
-        separator.className = "cm-contextual-shortcut-separator";
-        separator.textContent = "/";
-        separator.setAttribute("aria-hidden", "true");
-        hint.append(separator);
-      }
-      const entry = document.createElement("span");
-      entry.className = "cm-contextual-shortcut-entry";
-      const keys = document.createElement("kbd");
-      keys.dir = "ltr";
-      keys.textContent = item.keys;
-      const label = document.createElement("span");
-      label.textContent = item.label;
-      entry.append(keys, label);
-      hint.append(entry);
-    });
-    return hint;
-  }
-
-  ignoreEvent() {
-    return true;
-  }
-}
-
-type ContextualShortcutFocus = {
-  from: number | null;
-  rendered: boolean;
-};
-
-type ContextualShortcutHintState = ContextualShortcutFocus & {
-  decorations: DecorationSet;
-};
-
-const refreshContextualShortcutHints =
-  StateEffect.define<ContextualShortcutFocus>();
-
-function contextualShortcutDecorations(
-  state: EditorState,
-  platform: CommandPlatform,
-  focus: ContextualShortcutFocus,
-): DecorationSet {
-  const selection = state.selection.main;
-  const structuralSelection = structuralBlockSelection(state);
-  const position = focus.from ?? structuralSelection?.from ?? selection.anchor;
-  const block = resolveMarkdownBlockRange(
-    state.doc.toString(),
-    position,
-  );
-  if (!block) return Decoration.none;
-  const hints = contextualShortcutsFor({
-    blockKind: block.kind,
-    platform,
-    rendered: focus.rendered,
-    structuralSelection: Boolean(structuralSelection),
-    // Keep the in-flow hint geometry identical while a pointer selection is
-    // growing. The formatting toolbar already exposes Alt+F10 for a selection.
-    textSelection: false,
-  });
-  if (!hints.length) return Decoration.none;
-  return Decoration.set([
-    Decoration.widget({
-      block: true,
-      side: 1,
-      widget: new ContextualShortcutHintsWidget(hints),
-    }).range(block.to),
-  ]);
-}
-
-function contextualShortcutFocusFromElement(
-  element: Element | null,
-  view: EditorView,
-): ContextualShortcutFocus {
-  const richBlock =
-    element && view.dom.contains(element)
-      ? element.closest<HTMLElement>(".cm-rich-block[data-rich-block-from]")
-      : null;
-  const from = Number(richBlock?.dataset.richBlockFrom);
-  return {
-    from: Number.isFinite(from) ? from : null,
-    rendered: Boolean(richBlock),
-  };
-}
-
-function contextualShortcutHintsExtension(platform: CommandPlatform) {
-  const stateField = StateField.define<ContextualShortcutHintState>({
-    create(state) {
-      const focus = { from: null, rendered: false };
-      return {
-        ...focus,
-        decorations: contextualShortcutDecorations(state, platform, focus),
-      };
-    },
-    update(current, transaction) {
-      let focus: ContextualShortcutFocus = {
-        from: current.from,
-        rendered: current.rendered,
-      };
-      for (const effect of transaction.effects) {
-        if (effect.is(refreshContextualShortcutHints)) {
-          focus = effect.value;
-        }
-      }
-      return {
-        ...focus,
-        decorations: contextualShortcutDecorations(
-          transaction.state,
-          platform,
-          focus,
-        ),
-      };
-    },
-    provide: (field) =>
-      EditorView.decorations.from(field, (value) => value.decorations),
-  });
-
-  const refreshAfterFocusSettles = (view: EditorView) => {
-    queueMicrotask(() => {
-      if (!view.dom.isConnected) return;
-      const activeElement = document.activeElement;
-      view.dispatch({
-        effects: refreshContextualShortcutHints.of(
-          contextualShortcutFocusFromElement(
-            activeElement instanceof Element ? activeElement : null,
-            view,
-          ),
-        ),
-      });
-    });
-  };
-
-  return [
-    stateField,
-    EditorView.domEventHandlers({
-      focusin: (_event, view) => {
-        refreshAfterFocusSettles(view);
-        return false;
-      },
-      focusout: (_event, view) => {
-        refreshAfterFocusSettles(view);
-        return false;
-      },
-    }),
-  ];
-}
 
 function sourcePositionAtMouse(view: EditorView, event: MouseEvent) {
   const documentWithWebKitCaret = document as Document & {
@@ -545,383 +375,6 @@ function pinEditorScroll(view: EditorView, top: number, frames = 3) {
   apply(frames);
 }
 
-type PointerBlockDropPlacement = "before" | "after";
-
-type PointerBlockDragState = {
-  kind: "block";
-  pointerId: number;
-  handle: HTMLButtonElement;
-  sourceBlockId: StructuralBlockId;
-  sourceBlockIndex: number;
-  sourceLineFrom: number;
-  startX: number;
-  startY: number;
-  dragging: boolean;
-  targetIndex: number | null;
-};
-
-type PointerListItemDragState = {
-  kind: "list-item";
-  pointerId: number;
-  handle: HTMLButtonElement;
-  sourcePosition: number;
-  sourceSiblingIndex: number;
-  startX: number;
-  startY: number;
-  dragging: boolean;
-  targetIndex: number | null;
-};
-
-type PointerEditorDragState =
-  | PointerBlockDragState
-  | PointerListItemDragState;
-
-function movableEditorBlockAt(state: EditorState, position: number) {
-  const resolved = resolveMarkdownBlockRange(state.doc.toString(), position);
-  const activeBlock = activeEditingBlockRange(state, true);
-  if (
-    !activeBlock ||
-    position < activeBlock.from ||
-    position > activeBlock.to
-  ) {
-    return resolved;
-  }
-  return {
-    ...resolved,
-    from: activeBlock.from,
-    to: activeBlock.to,
-    lineFrom: state.doc.lineAt(activeBlock.from).number,
-    lineTo: state.doc.lineAt(Math.min(state.doc.length, activeBlock.to)).number,
-  };
-}
-
-function structuralBlockOperations(view: EditorView) {
-  const selectedBlock = structuralBlockSelection(view.state);
-  const selection = selectedBlock
-    ? {
-        anchor: selectedBlock.returnAnchor,
-        head: selectedBlock.returnHead,
-      }
-    : view.state.selection.main;
-  return createStructuralBlockOperations(
-    view.state.doc.toString(),
-    { anchor: selection.anchor, head: selection.head },
-    activeEditingBlockRange(view.state, true),
-  );
-}
-
-function structuralOperationPosition(view: EditorView) {
-  return structuralBlockSelection(view.state)?.from ?? view.state.selection.main.head;
-}
-
-function moveOneVisibleSourceLine(
-  view: EditorView,
-  direction: "up" | "down",
-) {
-  const selection = view.state.selection.main;
-  if (!selection.empty) return false;
-  const current = view.state.doc.lineAt(selection.head);
-  const step = direction === "up" ? -1 : 1;
-  const preferredColumn = selection.head - current.from;
-
-  for (
-    let lineNumber = current.number + step;
-    lineNumber >= 1 && lineNumber <= view.state.doc.lines;
-    lineNumber += step
-  ) {
-    const target = view.state.doc.line(lineNumber);
-    if (view.lineBlockAt(target.from).height < 1) continue;
-    const lastInteriorPosition = target.length > 0 ? target.to - 1 : target.from;
-    const head = Math.min(
-      lastInteriorPosition,
-      target.from + preferredColumn,
-    );
-    view.dispatch({
-      selection: { anchor: head },
-      annotations: Transaction.userEvent.of("select.keyboard"),
-      effects: EditorView.scrollIntoView(head, { y: "nearest" }),
-    });
-    return true;
-  }
-  return false;
-}
-
-function editorBlockVerticalBounds(
-  view: EditorView,
-  range: { from: number; to: number },
-) {
-  const firstLine = view.state.doc.lineAt(range.from);
-  const lastLine = view.state.doc.lineAt(Math.max(range.from, range.to - 1));
-  const first = view.coordsAtPos(firstLine.from, 1);
-  const last = view.coordsAtPos(lastLine.to, -1);
-  if (!first || !last) return null;
-  return { top: first.top, bottom: last.bottom };
-}
-
-function pointerBlockDropTarget(
-  view: EditorView,
-  clientY: number,
-  sourceBlockIndex: number,
-) {
-  const operations = structuralBlockOperations(view);
-  let target:
-    | {
-        index: number;
-        placement: PointerBlockDropPlacement;
-        boundaryY: number;
-      }
-    | undefined;
-
-  for (const block of operations.blocks) {
-    const bounds = editorBlockVerticalBounds(view, block.range);
-    if (!bounds) continue;
-    if (clientY < bounds.top) {
-      target = {
-        index: block.index,
-        placement: "before",
-        boundaryY: bounds.top,
-      };
-      break;
-    }
-    if (clientY <= bounds.bottom) {
-      const placement = clientY < (bounds.top + bounds.bottom) / 2
-        ? "before"
-        : "after";
-      target = {
-        index: block.index,
-        placement,
-        boundaryY: placement === "before" ? bounds.top : bounds.bottom,
-      };
-      break;
-    }
-    target = {
-      index: block.index,
-      placement: "after",
-      boundaryY: bounds.bottom,
-    };
-  }
-  if (!target) return null;
-
-  const boundaryIndex = target.index + (target.placement === "after" ? 1 : 0);
-  const finalIndex = boundaryIndex - (sourceBlockIndex < boundaryIndex ? 1 : 0);
-  if (finalIndex === sourceBlockIndex) return null;
-  return {
-    targetIndex: finalIndex,
-    placement: target.placement,
-    boundaryY: target.boundaryY,
-  };
-}
-
-function activeListItemContext(view: EditorView, position: number) {
-  const range = resolveMarkdownBlockRange(view.state.doc.toString(), position);
-  if (range.kind !== "list") return null;
-  const source = view.state.doc.sliceString(range.from, range.to);
-  const block = parseMarkdownListBlock(source);
-  const localPosition = position - range.from;
-  const item = markdownListItemAt(block, localPosition);
-  if (!item) return null;
-  const siblings = block.items.filter(
-    (candidate) => candidate.parentId === item.parentId,
-  );
-  return {
-    range,
-    source,
-    block,
-    item,
-    siblings,
-    siblingIndex: siblings.findIndex((candidate) => candidate.id === item.id),
-    localPosition,
-  };
-}
-
-function pointerListItemDropTarget(
-  view: EditorView,
-  clientY: number,
-  drag: PointerListItemDragState,
-) {
-  const context = activeListItemContext(view, drag.sourcePosition);
-  if (!context || context.siblingIndex !== drag.sourceSiblingIndex) return null;
-  let target:
-    | {
-        index: number;
-        placement: PointerBlockDropPlacement;
-        boundaryY: number;
-      }
-    | undefined;
-
-  for (const [index, sibling] of context.siblings.entries()) {
-    const bounds = editorBlockVerticalBounds(view, {
-      from: context.range.from + sibling.from,
-      to: context.range.from + sibling.subtreeTo,
-    });
-    if (!bounds) continue;
-    if (clientY < bounds.top) {
-      target = { index, placement: "before", boundaryY: bounds.top };
-      break;
-    }
-    if (clientY <= bounds.bottom) {
-      const placement = clientY < (bounds.top + bounds.bottom) / 2
-        ? "before"
-        : "after";
-      target = {
-        index,
-        placement,
-        boundaryY: placement === "before" ? bounds.top : bounds.bottom,
-      };
-      break;
-    }
-    target = { index, placement: "after", boundaryY: bounds.bottom };
-  }
-  if (!target) return null;
-
-  const boundaryIndex = target.index + (target.placement === "after" ? 1 : 0);
-  const finalIndex =
-    boundaryIndex -
-    (drag.sourceSiblingIndex < boundaryIndex ? 1 : 0);
-  if (finalIndex === drag.sourceSiblingIndex) return null;
-  return {
-    targetIndex: finalIndex,
-    placement: target.placement,
-    boundaryY: target.boundaryY,
-  };
-}
-
-function clampEditorPosition(value: number, from: number, to: number) {
-  return Math.max(from, Math.min(value, to));
-}
-
-function selectEditorBlock(view: EditorView, position: number) {
-  const range = movableEditorBlockAt(view.state, position);
-  const selection = view.state.selection.main;
-  const returnAnchor = clampEditorPosition(selection.anchor, range.from, range.to);
-  const returnHead = clampEditorPosition(selection.head, range.from, range.to);
-  view.dispatch({
-    selection: { anchor: returnHead, head: returnHead },
-    effects: [
-      setStructuralBlockSelection.of({
-        from: range.from,
-        to: range.to,
-        returnAnchor,
-        returnHead,
-      }),
-      EditorView.announce.of("بلاک انتخاب شد."),
-    ],
-    annotations: Transaction.userEvent.of("select.block"),
-  });
-  return true;
-}
-
-function clearEditorBlockSelection(view: EditorView) {
-  const selectedBlock = structuralBlockSelection(view.state);
-  if (!selectedBlock) return false;
-  const length = view.state.doc.length;
-  const anchor = Math.max(0, Math.min(selectedBlock.returnAnchor, length));
-  const head = Math.max(0, Math.min(selectedBlock.returnHead, length));
-  view.dispatch({
-    selection: { anchor, head },
-    effects: [
-      clearStructuralBlockSelection.of(null),
-      EditorView.announce.of("انتخاب بلاک لغو شد."),
-    ],
-    annotations: Transaction.userEvent.of("select.block.clear"),
-  });
-  view.focus();
-  return true;
-}
-
-function structuralSelectionForOperation(
-  view: EditorView,
-  operation: StructuralBlockOperation,
-): StructuralBlockSelection | null {
-  const selectedBlock = structuralBlockSelection(view.state);
-  if (operation.operation === "insertAfter") return null;
-
-  const sourceSelection = selectedBlock ?? {
-    from: operation.sourceRange.from,
-    to: operation.sourceRange.to,
-    returnAnchor: clampEditorPosition(
-      view.state.selection.main.anchor,
-      operation.sourceRange.from,
-      operation.sourceRange.to,
-    ),
-    returnHead: clampEditorPosition(
-      view.state.selection.main.head,
-      operation.sourceRange.from,
-      operation.sourceRange.to,
-    ),
-  };
-  const sourceLength = Math.max(0, sourceSelection.to - sourceSelection.from);
-  const resultLength = Math.max(0, operation.resultRange.to - operation.resultRange.from);
-  const relativeAnchor = clampEditorPosition(
-    sourceSelection.returnAnchor - sourceSelection.from,
-    0,
-    sourceLength,
-  );
-  const relativeHead = clampEditorPosition(
-    sourceSelection.returnHead - sourceSelection.from,
-    0,
-    sourceLength,
-  );
-  return {
-    from: operation.resultRange.from,
-    to: operation.resultRange.to,
-    returnAnchor:
-      operation.resultRange.from + Math.min(relativeAnchor, resultLength),
-    returnHead:
-      operation.resultRange.from + Math.min(relativeHead, resultLength),
-  };
-}
-
-function applyStructuralBlockOperation(
-  view: EditorView,
-  operation: StructuralBlockOperation | null,
-) {
-  if (!operation) return false;
-  const nextBlockSelection = structuralSelectionForOperation(view, operation);
-  const effects = [
-    EditorView.announce.of(operation.announcement),
-    setActiveEditingBlockRange.of(operation.resultRange),
-    ...(nextBlockSelection
-      ? [setStructuralBlockSelection.of(nextBlockSelection)]
-      : [clearStructuralBlockSelection.of(null)]),
-  ];
-  view.dispatch({
-    changes: operation.changes,
-    selection: operation.selection,
-    annotations: [
-      Transaction.addToHistory.of(true),
-      Transaction.userEvent.of(operation.userEvent),
-      isolateHistory.of("full"),
-    ],
-    effects,
-  });
-  if (operation.focus === "editor") view.focus();
-  return true;
-}
-
-function reorderEditorBlock(
-  view: EditorView,
-  direction: StructuralMoveDirection,
-) {
-  const operations = structuralBlockOperations(view);
-  const sourceBlockId = operations.blockIdAt(structuralOperationPosition(view));
-  const operation = operations.move(sourceBlockId, direction);
-  if (operation) {
-    applyStructuralBlockOperation(view, operation);
-    return "moved" as const;
-  }
-
-  view.dispatch({
-    effects: EditorView.announce.of(
-      direction === "up"
-        ? "بلاک در ابتدای سند است و بالاتر نمی‌رود."
-        : "بلاک در انتهای سند است و پایین‌تر نمی‌رود.",
-    ),
-    annotations: Transaction.userEvent.of("input.block.move.boundary"),
-  });
-  return "boundary" as const;
-}
-
 function applyMarkdownListEdit(
   view: EditorView,
   range: { from: number; to: number },
@@ -941,58 +394,12 @@ function applyMarkdownListEdit(
     changes: { from: range.from, to: range.to, insert: plan.markdown },
     selection: { anchor: caret, head: caret },
     effects: [
-      setActiveEditingBlockRange.of({
-        from: range.from,
-        to: range.from + plan.markdown.length,
-      }),
       EditorView.announce.of(plan.announcement),
     ],
     annotations: [
       Transaction.addToHistory.of(true),
       Transaction.userEvent.of(plan.userEvent),
       isolateHistory.of("full"),
-    ],
-  });
-  view.focus();
-  return true;
-}
-
-function insertLineInsideActiveBlock(view: EditorView) {
-  const selection = view.state.selection.main;
-  const activeBlock = activeEditingBlockRange(view.state, true) ??
-    resolveMarkdownBlockRange(view.state.doc.toString(), selection.head);
-  if (selection.from < activeBlock.from || selection.to > activeBlock.to) {
-    view.dispatch({
-      effects: EditorView.announce.of(
-        "برای ساخت بلاک جدید از Ctrl یا Command همراه Enter استفاده کنید.",
-      ),
-      annotations: Transaction.userEvent.of("input.block.lineBreak.boundary"),
-    });
-    return true;
-  }
-
-  const source = view.state.doc.toString();
-  const lineBreak = source.includes("\r\n") ? "\r\n" : "\n";
-  const removedLength = selection.to - selection.from;
-  const caret = selection.from + lineBreak.length;
-  const nextBlock = {
-    from: activeBlock.from,
-    to: activeBlock.to - removedLength + lineBreak.length,
-  };
-  view.dispatch({
-    changes: {
-      from: selection.from,
-      to: selection.to,
-      insert: lineBreak,
-    },
-    selection: { anchor: caret, head: caret },
-    effects: [
-      clearStructuralBlockSelection.of(null),
-      setActiveEditingBlockRange.of(nextBlock),
-    ],
-    annotations: [
-      Transaction.addToHistory.of(true),
-      Transaction.userEvent.of("input.block.lineBreak"),
     ],
   });
   view.focus();
@@ -1037,87 +444,6 @@ function editActiveListItem(
             )
           : planMarkdownEmptyListItemDeletion(source, position);
   return applyMarkdownListEdit(view, range, plan);
-}
-
-function moveWithinOrAcrossListBlock(
-  view: EditorView,
-  direction: "up" | "down",
-) {
-  const selection = view.state.selection.main;
-  if (!selection.empty) return false;
-
-  const source = view.state.doc.toString();
-  const range = resolveMarkdownBlockRange(source, selection.head);
-  if (range.kind !== "list") return false;
-
-  const currentLine = view.state.doc.lineAt(selection.head);
-  const boundaryLine = direction === "up"
-    ? view.state.doc.lineAt(range.from)
-    : view.state.doc.lineAt(Math.max(range.from, range.to - 1));
-  const atBoundary = currentLine.number === boundaryLine.number;
-
-  if (!atBoundary) {
-    const target = view.moveVertically(selection, direction === "down");
-    const targetLine = view.state.doc.lineAt(target.head);
-    const expectedLineNumber = currentLine.number + (direction === "up" ? -1 : 1);
-    const skippedAnItem = target.head < range.from ||
-      target.head > range.to ||
-      (targetLine.number !== currentLine.number &&
-        targetLine.number !== expectedLineNumber);
-    if (skippedAnItem) {
-      const expectedLine = view.state.doc.line(expectedLineNumber);
-      const column = selection.head - currentLine.from;
-      const position = expectedLine.from + Math.min(column, expectedLine.length);
-      view.dispatch({
-        selection: { anchor: position, head: position },
-        annotations: Transaction.userEvent.of("select.list.item"),
-      });
-    } else {
-      view.dispatch({
-        selection: target,
-        annotations: Transaction.userEvent.of("select.list.item"),
-      });
-    }
-    view.focus();
-    return true;
-  }
-
-  const adjacent = resolveAdjacentMarkdownBlockRange(
-    source,
-    range.from,
-    direction === "up" ? -1 : 1,
-  );
-  if (!adjacent) return false;
-
-  let target = view.moveVertically(selection, direction === "down");
-  for (let step = 0; step < view.state.doc.lines; step += 1) {
-    const targetBlock = resolveMarkdownBlockRange(source, target.head);
-    if (targetBlock.kind !== "blank") break;
-    const next = view.moveVertically(target, direction === "down");
-    if (next.head === target.head) break;
-    target = next;
-  }
-
-  if (target.head < adjacent.from || target.head > adjacent.to) {
-    const targetLine = direction === "up"
-      ? view.state.doc.lineAt(Math.max(adjacent.from, adjacent.to - 1))
-      : view.state.doc.lineAt(adjacent.from);
-    const column = selection.head - currentLine.from;
-    const position = targetLine.from + Math.min(column, targetLine.length);
-    view.dispatch({
-      selection: { anchor: position, head: position },
-      annotations: Transaction.userEvent.of("select.list.boundary"),
-    });
-    view.focus();
-    return true;
-  }
-
-  view.dispatch({
-    selection: target,
-    annotations: Transaction.userEvent.of("select.list.boundary"),
-  });
-  view.focus();
-  return true;
 }
 
 function focusAdjacentRichTable(
@@ -1186,50 +512,6 @@ function focusAdjacentRichTable(
   return true;
 }
 
-function selectActiveBlockContents(view: EditorView) {
-  const selection = view.state.selection.main;
-  const range = activeEditingBlockRange(view.state, true) ??
-    resolveMarkdownBlockRange(view.state.doc.toString(), selection.head);
-  view.dispatch({
-    selection: { anchor: range.from, head: range.to },
-    effects: [
-      clearStructuralBlockSelection.of(null),
-      setActiveEditingBlockRange.of({ from: range.from, to: range.to }),
-      EditorView.announce.of("محتوای بلاک فعال انتخاب شد."),
-    ],
-    annotations: Transaction.userEvent.of("select.block.contents"),
-  });
-  view.focus();
-  return true;
-}
-
-function preserveIndependentBlockBoundary(
-  view: EditorView,
-  direction: "backward" | "forward",
-) {
-  const selection = view.state.selection.main;
-  if (!selection.empty) return false;
-  const source = view.state.doc.toString();
-  const range = movableEditorBlockAt(view.state, selection.head);
-  const atBoundary = direction === "backward"
-    ? selection.head === range.from && range.from > 0
-    : selection.head === range.to && range.to < source.length;
-  if (!atBoundary) return false;
-  const adjacent = resolveAdjacentMarkdownBlockRange(
-    source,
-    range.from,
-    direction === "backward" ? -1 : 1,
-  );
-  if (!adjacent) return false;
-  view.dispatch({
-    effects: EditorView.announce.of(
-      "مرز دو بلاک مستقل فقط با فرمان ساختاری تغییر می‌کند.",
-    ),
-    annotations: Transaction.userEvent.of("delete.block.boundary"),
-  });
-  return true;
-}
-
 function syntaxContextAt(state: EditorState, position: number) {
   const names = new Set<string>();
   let node = syntaxTree(state).resolveInner(Math.min(position, state.doc.length), -1);
@@ -1249,10 +531,6 @@ export function editorFormattingContext(state: EditorState): EditorFormattingCon
   const selection = state.selection.main;
   const { names, fencedFrom } = syntaxContextAt(state, selection.head);
   const line = state.doc.lineAt(selection.head);
-  const structuralBlock = resolveMarkdownBlockRange(
-    state.doc.toString(),
-    selection.head,
-  );
   const source = line.text;
   const heading = /^\s*(#{1,6})\s/u.exec(source);
   let looksLikeTable = false;
@@ -1270,8 +548,10 @@ export function editorFormattingContext(state: EditorState): EditorFormattingCon
   if (names.has("FencedCode") || names.has("CodeBlock")) {
     const openingLine = state.doc.lineAt(fencedFrom ?? line.from).text;
     block = /^\s*`{3,}\s*mermaid\b/iu.test(openingLine) ? "mermaid" : "code-block";
-  } else if (structuralBlock?.kind === "formula") block = "formula";
-  else if (structuralBlock?.kind === "divider") block = "divider";
+  } else if (documentFormulas(state.doc).some(formula =>
+    formula.startOffset <= selection.head && selection.head <= formula.endOffset
+  )) block = "formula";
+  else if (names.has("HorizontalRule")) block = "divider";
   else if (names.has("Table") || looksLikeTable) block = "table";
   else if (names.has("Image")) block = "image";
   else if (/^\s*>\s*\[!(?:NOTE|TIP|IMPORTANT|WARNING)\]/iu.test(source)) block = "callout";
@@ -1288,28 +568,6 @@ export function editorFormattingContext(state: EditorState): EditorFormattingCon
     block,
     headingLevel: heading?.[1].length ?? null,
   };
-}
-
-class BlockMenuMarker extends GutterMarker {
-  constructor(private readonly onOpen: (lineFrom: number, trigger: HTMLElement) => void) {
-    super();
-  }
-
-  toDOM(view: EditorView) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "cm-block-menu-trigger";
-    button.textContent = "ساختار این خط";
-    button.title = "ساختار این خط";
-    button.setAttribute("aria-label", "بازکردن منوی ساختار خط فعال");
-    button.setAttribute("aria-haspopup", "menu");
-    button.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      this.onOpen(view.state.doc.lineAt(view.state.selection.main.head).from, button);
-    });
-    return button;
-  }
 }
 
 const markdownHighlightStyle = HighlightStyle.define([
@@ -1572,6 +830,7 @@ class RaaviFindPanel implements Panel {
       "جایگزینی همهٔ نتیجه‌ها",
       "جایگزینی همه",
       () => {
+        this.commitReplacement();
         replaceAll(this.view);
         this.renderResultCount();
       },
@@ -1582,6 +841,7 @@ class RaaviFindPanel implements Panel {
       "جایگزینی نتیجهٔ فعلی",
       "جایگزینی",
       () => {
+        this.commitReplacement();
         replaceNext(this.view);
         this.renderResultCount();
       },
@@ -1608,12 +868,9 @@ class RaaviFindPanel implements Panel {
     this.replaceInput.placeholder = "متن جایگزین";
     this.replaceInput.setAttribute("aria-label", "جایگزینی با");
     this.replaceInput.setAttribute("aria-keyshortcuts", "Enter Alt+Enter Escape");
-    this.replaceInput.addEventListener("input", (event) => {
-      if (!(event as InputEvent).isComposing) this.commitReplacement();
-    });
-    this.replaceInput.addEventListener("compositionend", () =>
-      this.commitReplacement(),
-    );
+    // The replacement cannot change which text matches. Avoid rebuilding
+    // CodeMirror's highlights on every keystroke in a large result set.
+    this.replaceInput.addEventListener("change", () => this.commitReplacement());
     replaceControl.append(this.replaceInput);
     const replaceHelper = document.createElement("span");
     replaceHelper.className = "raavi-replace-helper";
@@ -1729,6 +986,7 @@ class RaaviFindPanel implements Panel {
     }
     if (event.key === "Escape") {
       event.preventDefault();
+      this.commitReplacement();
       closeSearchPanel(this.view);
       return;
     }
@@ -1740,12 +998,14 @@ class RaaviFindPanel implements Panel {
     }
     if (event.altKey && event.key === "Enter" && !this.replaceRow.hidden) {
       event.preventDefault();
+      this.commitReplacement();
       replaceAll(this.view);
       this.renderResultCount();
       return;
     }
     if (event.key === "Enter" && event.target === this.replaceInput) {
       event.preventDefault();
+      this.commitReplacement();
       replaceNext(this.view);
       this.renderResultCount();
       return;
@@ -1769,16 +1029,18 @@ class RaaviFindPanel implements Panel {
       caseSensitive: overrides.caseSensitive ?? this.query.caseSensitive,
       literal: this.query.literal,
       regexp: overrides.regexp ?? this.query.regexp,
-      replace: overrides.replace ?? this.query.replace,
+      replace: overrides.replace ?? this.replaceInput.value,
       wholeWord: overrides.wholeWord ?? this.query.wholeWord,
     });
   }
 
   private setQuery(nextQuery: SearchQuery) {
     if (nextQuery.eq(this.query)) return;
-    const shouldSelectInitialMatch =
-      nextQuery.search.length > 0 && nextQuery.search !== this.query.search;
     this.query = nextQuery;
+    this.syncQueryControls();
+    const previousQuery = getSearchQuery(this.view.state);
+    const shouldSelectInitialMatch =
+      nextQuery.search.length > 0 && nextQuery.search !== previousQuery.search;
     let initialMatch: { from: number; to: number } | null = null;
     if (shouldSelectInitialMatch && nextQuery.valid) {
       const selection = this.view.state.selection.main;
@@ -1802,7 +1064,6 @@ class RaaviFindPanel implements Panel {
           }
         : {}),
     });
-    this.syncQueryControls();
   }
 
   private toggleOption(option: SearchOption) {
@@ -1909,14 +1170,12 @@ export const MarkdownCodeEditor = forwardRef<
     ariaDescribedBy,
     className,
     commandPlatform,
-    contextualHintsVisible = true,
     id,
     livePreviewEnabled = true,
     lineDirection = "auto",
     mode,
-    writingBlockGutter = false,
-    writingBlockMenuOpen = false,
-    onBlockMenu,
+    writingLayout,
+    onSlashMenu,
     onChange,
     onDocumentChange,
     documentSnapshot,
@@ -1925,7 +1184,6 @@ export const MarkdownCodeEditor = forwardRef<
     onOpenMermaidStudio,
     onOpenFormulaStudio,
     onOpenAudioTranscription,
-    onOpenAiForBlock,
     onScroll,
     onSelectionChange,
     resolveLiveImage,
@@ -1936,11 +1194,6 @@ export const MarkdownCodeEditor = forwardRef<
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const writingGutterRef = useRef<HTMLDivElement>(null);
-  const writingDropIndicatorRef = useRef<HTMLDivElement>(null);
-  const writingGutterLineFromRef = useRef(0);
-  const pointerEditorDragRef = useRef<PointerEditorDragState | null>(null);
-  const suppressDragHandleClickRef = useRef(false);
   const imeCompositionActiveRef = useRef(false);
   const doubleClickAnchorRef = useRef<DoubleClickAnchor | null>(null);
   const multiClickLineRef = useRef<{
@@ -1950,23 +1203,6 @@ export const MarkdownCodeEditor = forwardRef<
     clientY: number;
     scrollTop: number;
     capturedAt: number;
-  } | null>(null);
-  const pointerTextSelectionRef = useRef<{
-    anchor: number;
-    lineFrom: number;
-    lineTo: number;
-    startX: number;
-    startY: number;
-    scrollTop: number;
-    dragging: boolean;
-  } | null>(null);
-  const singleClickCorrectionTimerRef = useRef<number | null>(null);
-  const pendingSingleClickCorrectionRef = useRef<{
-    anchor: number;
-    lineFrom: number;
-    lineTo: number;
-    clientX: number;
-    clientY: number;
   } | null>(null);
   const handledDoubleClickRef = useRef<{
     from: number;
@@ -1980,25 +1216,19 @@ export const MarkdownCodeEditor = forwardRef<
   const onChangeRef = useRef(onChange);
   const onDocumentChangeRef = useRef(onDocumentChange);
   const appliedDocumentRevision = useRef(documentSnapshot?.revision);
-  const onBlockMenuRef = useRef(onBlockMenu);
+  const onSlashMenuRef = useRef(onSlashMenu);
   const onContextChangeRef = useRef(onContextChange);
   const onScrollRef = useRef(onScroll);
   const onSelectionChangeRef = useRef(onSelectionChange);
   const transformPastedTextRef = useRef(transformPastedText);
-  const writingBlockGutterEnabledRef = useRef(writingBlockGutter);
   const modeCompartmentRef = useRef(new Compartment());
-  const contextualHintsCompartmentRef = useRef(new Compartment());
-  const blockMenuGutterCompartmentRef = useRef(new Compartment());
   const initialModeRef = useRef(mode);
-  const initialContextualHintsVisibleRef = useRef(contextualHintsVisible);
-  const currentModeRef = useRef(mode);
   const initialLivePreviewEnabledRef = useRef(livePreviewEnabled);
   const initialLineDirectionRef = useRef(lineDirection);
   const onLivePreviewFailureRef = useRef(onLivePreviewFailure);
   const onOpenMermaidStudioRef = useRef(onOpenMermaidStudio);
   const onOpenFormulaStudioRef = useRef(onOpenFormulaStudio);
   const onOpenAudioTranscriptionRef = useRef(onOpenAudioTranscription);
-  const onOpenAiForBlockRef = useRef(onOpenAiForBlock);
   const resolveLiveImageRef = useRef(resolveLiveImage);
   const resolveLiveAudioRef = useRef(resolveLiveAudio);
   const tableCellSelectionRef = useRef<
@@ -2080,164 +1310,19 @@ export const MarkdownCodeEditor = forwardRef<
     [readActiveTableCell, readTableCellSelection],
   );
 
-  const syncWritingBlockGutter = useCallback((view: EditorView) => {
-    const gutterElement = writingGutterRef.current;
-    const host = hostRef.current;
-    if (!gutterElement || !host) return;
-
-    const selectedBlock = structuralBlockSelection(view.state);
-    const activeTableCell = activeTableCellRef.current?.element.isConnected
-      ? activeTableCellRef.current
-      : null;
-    const activePosition =
-      activeTableCell?.blockFrom ??
-      selectedBlock?.from ??
-      view.state.selection.main.head;
-    const activeLine = view.state.doc.lineAt(activePosition);
-    writingGutterLineFromRef.current = activeLine.from;
-    gutterElement.dataset.lineFrom = String(activeLine.from);
-    const blockSelected = Boolean(selectedBlock || activeTableCell);
-    gutterElement.dataset.blockSelected = blockSelected ? "true" : "false";
-    const dragHandle = gutterElement.querySelector<HTMLElement>(
-      ".writing-block-drag-handle",
-    );
-    dragHandle?.setAttribute("aria-pressed", String(blockSelected));
-    const listItemContext = blockSelected
-      ? null
-      : activeListItemContext(view, activePosition);
-    gutterElement.dataset.dragScope = listItemContext ? "list-item" : "block";
-    if (dragHandle) {
-      dragHandle.title = listItemContext
-        ? "برای جابجایی آیتم و زیرمجموعه‌هایش بکشید؛ کلیک، کل List Block را انتخاب می‌کند"
-        : "برای جابجایی بلوک بکشید؛ با Alt+بالا/پایین نیز جابه‌جا می‌شود";
-      dragHandle.setAttribute(
-        "aria-label",
-        listItemContext
-          ? "جابجایی آیتم فعال و زیرمجموعه‌هایش؛ کلیک برای انتخاب کل بلاک"
-          : "انتخاب و جابجایی بلوک فعال",
-      );
-    }
-    view.requestMeasure({
-      key: gutterElement,
-      read: (measuredView) => {
-        const hostBounds = host.getBoundingClientRect();
-        const tableElement = activeTableCell?.element.closest<HTMLElement>(
-          ".cm-rich-table[data-table-from]",
-        );
-        if (tableElement?.isConnected) {
-          const tableBounds = tableElement.getBoundingClientRect();
-          return tableBounds.top - hostBounds.top + 8;
-        }
-        const positionNode = measuredView.domAtPos(activeLine.from).node;
-        const positionElement =
-          positionNode instanceof Element
-            ? positionNode
-            : positionNode.parentElement;
-        const lineElement = positionElement?.closest<HTMLElement>(".cm-line");
-        if (!lineElement) return null;
-        const lineBounds = lineElement.getBoundingClientRect();
-        const emptyLineLift = activeLine.text.trim() ? 0 : 16;
-        return lineBounds.top - hostBounds.top - emptyLineLift;
-      },
-      write: (top) => {
-        if (top === null || writingGutterRef.current !== gutterElement) return;
-        gutterElement.style.setProperty("--writing-gutter-top", `${Math.max(0, top)}px`);
-      },
-    });
-  }, []);
-
-  const cleanupPointerBlockDrag = useCallback((preserveClickSuppression = false) => {
-    const drag = pointerEditorDragRef.current;
-    pointerEditorDragRef.current = null;
-    if (drag) {
-      delete drag.handle.dataset.dragging;
-      delete drag.handle.dataset.pointerId;
-      if (drag.handle.hasPointerCapture(drag.pointerId)) {
-        try {
-          drag.handle.releasePointerCapture(drag.pointerId);
-        } catch {
-          // The browser may already have released capture during cancellation.
-        }
-      }
-    }
-    const host = hostRef.current;
-    if (host) {
-      delete host.dataset.blockDragging;
-      delete host.dataset.listItemDragging;
-    }
-    const indicator = writingDropIndicatorRef.current;
-    if (indicator) {
-      indicator.hidden = true;
-      delete indicator.dataset.placement;
-      delete indicator.dataset.targetIndex;
-      delete indicator.dataset.dragScope;
-      indicator.style.removeProperty("--writing-drop-indicator-top");
-    }
-    if (!preserveClickSuppression) suppressDragHandleClickRef.current = false;
-  }, []);
-
-  const updatePointerDropTarget = useCallback(
-    (view: EditorView, clientY: number) => {
-      const drag = pointerEditorDragRef.current;
-      const host = hostRef.current;
-      const indicator = writingDropIndicatorRef.current;
-      if (!drag?.dragging || !host || !indicator) return;
-      const target = drag.kind === "list-item"
-        ? pointerListItemDropTarget(view, clientY, drag)
-        : pointerBlockDropTarget(view, clientY, drag.sourceBlockIndex);
-      drag.targetIndex = target?.targetIndex ?? null;
-      if (!target) {
-        indicator.hidden = true;
-        delete indicator.dataset.placement;
-        delete indicator.dataset.targetIndex;
-        return;
-      }
-      const hostBounds = host.getBoundingClientRect();
-      indicator.dataset.placement = target.placement;
-      indicator.dataset.targetIndex = String(target.targetIndex);
-      indicator.dataset.dragScope = drag.kind;
-      indicator.style.setProperty(
-        "--writing-drop-indicator-top",
-        `${target.boundaryY - hostBounds.top}px`,
-      );
-      indicator.hidden = false;
-    },
-    [],
-  );
-
-  useEffect(() => () => cleanupPointerBlockDrag(), [cleanupPointerBlockDrag]);
-
   onChangeRef.current = onChange;
   onDocumentChangeRef.current = onDocumentChange;
-  onBlockMenuRef.current = onBlockMenu;
+  onSlashMenuRef.current = onSlashMenu;
   onContextChangeRef.current = onContextChange;
   onScrollRef.current = onScroll;
   onSelectionChangeRef.current = onSelectionChange;
   transformPastedTextRef.current = transformPastedText;
-  writingBlockGutterEnabledRef.current = writingBlockGutter;
-  currentModeRef.current = mode;
   onLivePreviewFailureRef.current = onLivePreviewFailure;
   onOpenMermaidStudioRef.current = onOpenMermaidStudio;
   onOpenFormulaStudioRef.current = onOpenFormulaStudio;
   onOpenAudioTranscriptionRef.current = onOpenAudioTranscription;
-  onOpenAiForBlockRef.current = onOpenAiForBlock;
   resolveLiveImageRef.current = resolveLiveImage;
   resolveLiveAudioRef.current = resolveLiveAudio;
-
-  const blockMenuGutter = useRef(
-    gutter({
-      class: "cm-block-menu-gutter",
-      lineMarker(view, block) {
-        const activeLine = view.state.doc.lineAt(view.state.selection.main.head);
-        return block.from === activeLine.from
-          ? new BlockMenuMarker((lineFrom, trigger) =>
-              onBlockMenuRef.current?.(lineFrom, trigger),
-            )
-          : null;
-      },
-      lineMarkerChange: (update) => update.selectionSet || update.docChanged,
-    }),
-  );
 
   const livePreviewExtensionRef = useRef(
     createLivePreviewExtension({
@@ -2267,6 +1352,7 @@ export const MarkdownCodeEditor = forwardRef<
     const host = hostRef.current;
     if (!host) return;
 
+    let selectingByMouse = false;
     let keyboardNavigationPending = false;
     let keyboardRevealFrame: number | null = null;
     const scheduleKeyboardReadingBandReveal = (view: EditorView) => {
@@ -2297,158 +1383,71 @@ export const MarkdownCodeEditor = forwardRef<
       });
     };
 
-    const runStructuralShortcut = (
-      view: EditorView,
-      action: "insertAfter" | "duplicate",
-      position = structuralOperationPosition(view),
-    ) => {
-      const operations = structuralBlockOperations(view);
-      const activeBlockId = operations.blockIdAt(position);
-      const operation = action === "insertAfter"
-        ? operations.insertAfter(activeBlockId)
-        : operations.duplicate(activeBlockId);
-      const applied = applyStructuralBlockOperation(view, operation);
-      if (applied) syncWritingBlockGutter(view);
-      return applied;
-    };
-
     const state = EditorState.create({
       doc: initialValueRef.current,
       extensions: [
-        Prec.highest(
-          keymap.of([
-            {
-              key: "Mod-a",
-              run: (view) =>
-                currentModeRef.current !== "source" &&
-                selectActiveBlockContents(view),
+        Prec.highest(keymap.of([
+          // A hidden closing fence can fall inside CodeMirror's visual
+          // boundary calculation. Stay on the editable code line.
+          ...(["Home", "End"] as const).map(key => ({
+            key,
+            run: (view: EditorView) => {
+              const { head } = view.state.selection.main;
+              if (!view.domAtPos(head).node.parentElement?.closest(".cm-c")) return false;
+              return (key === "Home" ? cursorLineStart : cursorLineEnd)(view);
             },
-            {
-              key: "Escape",
-              run: (view) => {
-                if (currentModeRef.current === "source") return false;
-                if (view.state.field(tableSourceEditing, false)) {
-                  view.dispatch({ effects: editTableSource.of(null) });
-                  return true;
-                }
-                const cleared = clearEditorBlockSelection(view);
-                if (cleared) syncWritingBlockGutter(view);
-                return cleared;
-              },
+            shift: (view: EditorView) => {
+              const { head } = view.state.selection.main;
+              if (!view.domAtPos(head).node.parentElement?.closest(".cm-c")) return false;
+              return (key === "Home" ? selectLineStart : selectLineEnd)(view);
             },
-            {
-              key: "Mod-Enter",
-              run: (view) => {
-                if (view.composing || imeCompositionActiveRef.current) {
-                  return true;
-                }
-                return runStructuralShortcut(view, "insertAfter");
-              },
+          })),
+          {
+            key: "Escape",
+            run: (view) => {
+              if (!view.state.field(tableSourceEditing, false)) return false;
+              view.dispatch({ effects: editTableSource.of(null) });
+              return true;
             },
-            {
-              key: "Shift-Enter",
-              run: (view) =>
-                view.composing || imeCompositionActiveRef.current
-                  ? false
-                  : editActiveListItem(view, "soft-break"),
-            },
-            {
-              key: "Enter",
-              run: (view) => {
-                if (view.composing || imeCompositionActiveRef.current) {
-                  return false;
-                }
-                return editActiveListItem(view, "insert") ||
-                  insertLineInsideActiveBlock(view);
-              },
-            },
-            {
-              key: "Tab",
-              run: (view) => {
-                if (view.composing || imeCompositionActiveRef.current) {
-                  return true;
-                }
-                return editActiveListItem(view, "nest") || indentMore(view);
-              },
-            },
-            {
-              key: "Shift-Tab",
-              run: (view) => {
-                if (view.composing || imeCompositionActiveRef.current) {
-                  return true;
-                }
-                return editActiveListItem(view, "outdent") || indentLess(view);
-              },
-            },
-            {
-              key: "Alt-ArrowUp",
-              run: (view) => {
-                if (view.composing || imeCompositionActiveRef.current) {
-                  return true;
-                }
-                return editActiveListItem(view, "move-up");
-              },
-            },
-            {
-              key: "Alt-ArrowDown",
-              run: (view) => {
-                if (view.composing || imeCompositionActiveRef.current) {
-                  return true;
-                }
-                return editActiveListItem(view, "move-down");
-              },
-            },
-            {
-              key: "ArrowUp",
-              run: (view) =>
-                view.composing || imeCompositionActiveRef.current
-                  ? false
-                  : currentModeRef.current === "source"
-                    ? moveOneVisibleSourceLine(view, "up")
-                  : focusAdjacentRichTable(view, "up") ||
-                    moveWithinOrAcrossListBlock(view, "up") ||
-                    moveOneVisibleSourceLine(view, "up"),
-            },
-            {
-              key: "ArrowDown",
-              run: (view) =>
-                view.composing || imeCompositionActiveRef.current
-                  ? false
-                  : currentModeRef.current === "source"
-                    ? moveOneVisibleSourceLine(view, "down")
-                  : focusAdjacentRichTable(view, "down") ||
-                    moveWithinOrAcrossListBlock(view, "down") ||
-                    moveOneVisibleSourceLine(view, "down"),
-            },
-            {
-              key: "Backspace",
-              run: (view) => {
-                if (view.composing || imeCompositionActiveRef.current) {
-                  return false;
-                }
-                return editActiveListItem(view, "delete-empty") ||
-                  preserveIndependentBlockBoundary(view, "backward");
-              },
-            },
-            {
-              key: "Delete",
-              run: (view) => {
-                if (view.composing || imeCompositionActiveRef.current) {
-                  return false;
-                }
-                return editActiveListItem(view, "delete-empty") ||
-                  preserveIndependentBlockBoundary(view, "forward");
-              },
-            },
-          ]),
-        ),
+          },
+          {
+            key: "Enter",
+            run: (view) => view.composing || imeCompositionActiveRef.current
+              ? false : editActiveListItem(view, "insert"),
+          },
+          {
+            key: "Shift-Enter",
+            run: (view) => view.composing || imeCompositionActiveRef.current
+              ? false : editActiveListItem(view, "soft-break"),
+          },
+          {
+            key: "Tab",
+            run: (view) => view.composing || imeCompositionActiveRef.current
+              ? true : editActiveListItem(view, "nest") || indentMore(view),
+          },
+          {
+            key: "Shift-Tab",
+            run: (view) => view.composing || imeCompositionActiveRef.current
+              ? true : editActiveListItem(view, "outdent") || indentLess(view),
+          },
+          {
+            key: "ArrowUp",
+            run: (view) => view.composing || imeCompositionActiveRef.current
+              ? false : focusAdjacentRichTable(view, "up"),
+          },
+          {
+            key: "ArrowDown",
+            run: (view) => view.composing || imeCompositionActiveRef.current
+              ? false : focusAdjacentRichTable(view, "down"),
+          },
+          {
+            key: "Backspace",
+            run: (view) => view.composing || imeCompositionActiveRef.current
+              ? false : editActiveListItem(view, "delete-empty"),
+          },
+        ])),
         persianEditorSetup,
         editorCommandPlatformFacet.of(commandPlatform),
-        structuralBlockSelectionField,
-        activeEditingBlockRangeExtension,
-        blockMenuGutterCompartmentRef.current.of(
-          initialModeRef.current === "live" ? blockMenuGutter.current : [],
-        ),
         markdown({ base: markdownLanguage }),
         persianEditorPhrases,
         syntaxHighlighting(markdownHighlightStyle),
@@ -2459,16 +1458,32 @@ export const MarkdownCodeEditor = forwardRef<
             ? livePreviewExtensionRef.current
             : [],
         ),
-        contextualHintsCompartmentRef.current.of(
-          initialModeRef.current === "live" &&
-            initialContextualHintsVisibleRef.current &&
-            writingBlockGutterEnabledRef.current
-            ? contextualShortcutHintsExtension(commandPlatform)
-            : [],
-        ),
         EditorView.perLineTextDirection.of(true),
         EditorView.lineWrapping,
+        // The browser sees the rendered line boxes, including Markdown
+        // widgets and wrapped RTL runs. Use its caret offsets for both ends
+        // while CodeMirror manages the gesture and edge scrolling.
+        EditorView.mouseSelectionStyle.of((view, start) => {
+          if (!selectingByMouse || start.shiftKey || start.metaKey || start.altKey || start.ctrlKey) {
+            return null;
+          }
+          const position = sourcePositionAtMouse(view, start);
+          if (position === null) return null;
+          let anchor = position;
+          return {
+            get(event) {
+              const head = event === start ? anchor : sourcePositionAtMouse(view, event);
+              return head === null ? view.state.selection : EditorSelection.single(anchor, head);
+            },
+            update(update) {
+              if (update.docChanged) anchor = update.changes.mapPos(anchor);
+            },
+          };
+        }),
         EditorView.scrollMargins.of((view) => {
+          // CodeMirror uses these margins for drag autoscroll, too. Only
+          // scroll a mouse selection when the pointer reaches the edge.
+          if (selectingByMouse) return {};
           const safeMargin = keyboardReadingBandMargin(view);
           return { top: safeMargin, bottom: safeMargin };
         }),
@@ -2484,10 +1499,15 @@ export const MarkdownCodeEditor = forwardRef<
           spellcheck: "true",
           "aria-keyshortcuts":
             initialModeRef.current === "source"
-              ? "Tab Shift+Tab Control+Enter Meta+Enter Control+D Meta+D Control+A Meta+A Control+F Meta+F"
-              : "Escape Tab Shift+Tab Shift+Enter Alt+ArrowUp Alt+ArrowDown Control+Enter Meta+Enter Control+D Meta+D Control+A Meta+A",
+              ? "Tab Shift+Tab Control+A Meta+A Control+F Meta+F"
+              : "Escape Tab Shift+Tab Shift+Enter Control+A Meta+A Control+F Meta+F",
         }),
         EditorView.updateListener.of((update) => {
+          if (update.docChanged) {
+            doubleClickAnchorRef.current = null;
+            handledDoubleClickRef.current = null;
+            multiClickLineRef.current = null;
+          }
           if (update.docChanged && !externalUpdateRef.current) {
             if (onDocumentChangeRef.current) {
               const changes: DocumentChange[] = [];
@@ -2506,27 +1526,25 @@ export const MarkdownCodeEditor = forwardRef<
             // page while the pointer is still down. Defer that work until the
             // gesture ends; keyboard and multi-click selections still publish
             // immediately.
-            if (!pointerTextSelectionRef.current?.dragging) {
+            if (!selectingByMouse || update.state.selection.main.empty) {
               onSelectionChangeRef.current();
             }
             if (keyboardNavigationPending) {
               scheduleKeyboardReadingBandReveal(update.view);
             }
           }
-          const blockSelectionChanged = update.transactions.some(
-            transactionChangesStructuralBlockSelection,
-          );
           if (
-            update.selectionSet ||
             update.docChanged ||
-            update.viewportChanged ||
-            blockSelectionChanged
+            (!selectingByMouse && (update.selectionSet || update.viewportChanged))
           ) {
             onContextChangeRef.current?.(editorFormattingContext(update.state));
-            syncWritingBlockGutter(update.view);
           }
         }),
         Prec.highest(EditorView.domEventHandlers({
+          // In prose an empty selection must never cut an entire paragraph
+          // or overwrite the clipboard with the current source line.
+          cut: (_event, view) => view.state.selection.ranges.every(range => range.empty),
+          copy: (_event, view) => view.state.selection.ranges.every(range => range.empty),
           compositionstart: () => {
             imeCompositionActiveRef.current = true;
             return false;
@@ -2536,17 +1554,6 @@ export const MarkdownCodeEditor = forwardRef<
             return false;
           },
           mousedown: (event, view) => {
-            if (
-              event.button === 0 &&
-              !event.ctrlKey &&
-              !event.metaKey &&
-              !event.altKey &&
-              !event.shiftKey &&
-              structuralBlockSelection(view.state)
-            ) {
-              view.dispatch({ effects: clearStructuralBlockSelection.of(null) });
-              syncWritingBlockGutter(view);
-            }
             if (
               event.button !== 0 ||
               event.ctrlKey ||
@@ -2562,6 +1569,7 @@ export const MarkdownCodeEditor = forwardRef<
 
             const previousAnchor = doubleClickAnchorRef.current;
             const repeatedClick = Boolean(
+              event.detail === 2 &&
               previousAnchor &&
               performance.now() - previousAnchor.capturedAt <= 800 &&
               Math.hypot(
@@ -2583,14 +1591,8 @@ export const MarkdownCodeEditor = forwardRef<
                     capturedAt: performance.now(),
                   }
                 : null;
-              const block = resolveMarkdownBlockRange(
-                view.state.doc.toString(),
-                position,
-              );
               doubleClickAnchorRef.current = {
                 position,
-                blockFrom: block.from,
-                blockTo: block.to,
                 clientX: event.clientX,
                 clientY: event.clientY,
                 capturedAt: performance.now(),
@@ -2605,31 +1607,17 @@ export const MarkdownCodeEditor = forwardRef<
               return false;
             }
 
-            const currentBlock = resolveMarkdownBlockRange(
-              view.state.doc.toString(),
-              anchor.position,
-            );
-            if (
-              currentBlock.from !== anchor.blockFrom ||
-              currentBlock.to !== anchor.blockTo
-            ) {
-              return false;
-            }
-
-            const word =
-              mixedScriptWordRangeAt(
-                view.state.doc.toString(),
-                anchor.position,
-                currentBlock.from,
-                currentBlock.to,
-              ) ??
-              view.state.wordAt(anchor.position) ??
-              (anchor.position > currentBlock.from
-                ? view.state.wordAt(anchor.position - 1)
-                : null);
+            const line = view.state.doc.lineAt(anchor.position);
+            const local = mixedScriptWordRangeAt(line.text, anchor.position - line.from);
+            const word = local
+              ? { from: line.from + local.from, to: line.from + local.to }
+              : view.state.wordAt(anchor.position) ??
+                (anchor.position > line.from
+                  ? view.state.wordAt(anchor.position - 1)
+                  : null);
             if (!word) return false;
-            const from = Math.max(word.from, currentBlock.from);
-            const to = Math.min(word.to, currentBlock.to);
+            const from = Math.max(word.from, line.from);
+            const to = Math.min(word.to, line.to);
             if (from >= to) return false;
 
             event.preventDefault();
@@ -2649,7 +1637,6 @@ export const MarkdownCodeEditor = forwardRef<
               pinEditorScroll(view, pinnedScrollTop);
             }
             view.focus();
-            syncWritingBlockGutter(view);
             onSelectionChangeRef.current({
               clientX: anchor.clientX,
               clientY: anchor.clientY,
@@ -2662,8 +1649,10 @@ export const MarkdownCodeEditor = forwardRef<
             handledDoubleClickRef.current = null;
             event.preventDefault();
             event.stopPropagation();
+            const { doc, selection } = view.state;
             requestAnimationFrame(() => {
-              if (!view.dom.isConnected) return;
+              if (!view.dom.isConnected || !view.hasFocus || view.state.doc !== doc ||
+                  !view.state.selection.eq(selection)) return;
               view.dispatch({
                 selection: {
                   anchor: handledSelection.from,
@@ -2676,7 +1665,6 @@ export const MarkdownCodeEditor = forwardRef<
                 pinEditorScroll(view, pinnedScrollTop);
               }
               view.focus();
-              syncWritingBlockGutter(view);
               onSelectionChangeRef.current({
                 clientX: handledSelection.clientX,
                 clientY: handledSelection.clientY,
@@ -2685,29 +1673,6 @@ export const MarkdownCodeEditor = forwardRef<
             return true;
           },
           keydown: (event, view) => {
-            if (singleClickCorrectionTimerRef.current !== null) {
-              window.clearTimeout(singleClickCorrectionTimerRef.current);
-              singleClickCorrectionTimerRef.current = null;
-            }
-            const pendingCorrection = pendingSingleClickCorrectionRef.current;
-            pendingSingleClickCorrectionRef.current = null;
-            if (pendingCorrection) {
-              const head = view.state.selection.main.head;
-              if (
-                head < pendingCorrection.lineFrom ||
-                head > pendingCorrection.lineTo
-              ) {
-                view.dispatch({
-                  selection: { anchor: pendingCorrection.anchor },
-                  annotations: Transaction.userEvent.of("select.pointer"),
-                });
-                syncWritingBlockGutter(view);
-                onSelectionChangeRef.current({
-                  clientX: pendingCorrection.clientX,
-                  clientY: pendingCorrection.clientY,
-                });
-              }
-            }
             if (
               !event.altKey &&
               !event.isComposing &&
@@ -2721,51 +1686,6 @@ export const MarkdownCodeEditor = forwardRef<
               });
             }
             if (
-              (event.ctrlKey || event.metaKey) &&
-              !event.altKey &&
-              !event.shiftKey &&
-              event.key.toLowerCase() === "d"
-            ) {
-              event.preventDefault();
-              event.stopPropagation();
-              if (
-                event.isComposing ||
-                view.composing ||
-                imeCompositionActiveRef.current
-              ) {
-                return true;
-              }
-              runStructuralShortcut(view, "duplicate");
-              return true;
-            }
-            if (
-              writingBlockGutterEnabledRef.current &&
-              event.altKey &&
-              !event.ctrlKey &&
-              !event.metaKey &&
-              !event.shiftKey &&
-              ["ArrowUp", "ArrowDown"].includes(event.key)
-            ) {
-              if (
-                event.isComposing ||
-                view.composing ||
-                imeCompositionActiveRef.current
-              ) {
-                // Consume the editor shortcut so CodeMirror's lower-priority
-                // Alt+Arrow line command cannot run during IME composition.
-                return true;
-              }
-              event.preventDefault();
-              event.stopPropagation();
-              reorderEditorBlock(
-                view,
-                event.key === "ArrowUp" ? "up" : "down",
-              );
-              syncWritingBlockGutter(view);
-              return true;
-            }
-            if (
-              currentModeRef.current === "source" ||
               event.key !== "/" ||
               event.ctrlKey ||
               event.metaKey ||
@@ -2777,43 +1697,17 @@ export const MarkdownCodeEditor = forwardRef<
             const selection = view.state.selection.main;
             if (!selection.empty) return false;
             const line = view.state.doc.lineAt(selection.head);
-            const block = resolveMarkdownBlockRange(
-              view.state.doc.toString(),
-              selection.head,
-            );
-            const beforeCursor = line.text.slice(0, selection.head - line.from);
-            const afterCursor = line.text.slice(selection.head - line.from);
-            if (
-              selection.head !== line.from ||
-              line.text.length > 0 ||
-              block?.kind !== "blank" ||
-              beforeCursor ||
-              afterCursor
-            ) {
-              return false;
-            }
-
-            const trigger =
-              writingGutterRef.current?.querySelector<HTMLElement>(
-                ".writing-block-type-trigger",
-              ) ?? view.dom;
-            if (trigger) {
-              requestAnimationFrame(() => {
-                onBlockMenuRef.current?.(line.from, trigger, "slash");
-              });
-            }
+            if (selection.head !== line.from || line.text.length > 0) return false;
+            requestAnimationFrame(() => {
+              if (!view.dom.isConnected) return;
+              onSlashMenuRef.current?.(line.from, view.dom);
+            });
             // Keep the normal input transaction. The parent keeps this same
-            // block menu open and ranks it as the slash query changes.
+            // slash menu open and ranks it as the slash query changes.
             return false;
           },
           keyup: () => {
             onSelectionChangeRef.current();
-          },
-          mouseup: (event) => {
-            onSelectionChangeRef.current({
-              clientX: event.clientX,
-              clientY: event.clientY,
-            });
           },
           pointerup: (event) => {
             if (event.pointerType !== "mouse") {
@@ -2846,7 +1740,6 @@ export const MarkdownCodeEditor = forwardRef<
     view.dom.dataset.lineDirection = initialLineDirectionRef.current;
     syncKeyboardReadingBandSpace(view);
     onContextChangeRef.current?.(editorFormattingContext(view.state));
-    syncWritingBlockGutter(view);
 
     const readingBandResizeObserver = typeof ResizeObserver === "undefined"
       ? null
@@ -2855,16 +1748,13 @@ export const MarkdownCodeEditor = forwardRef<
 
     const handleScroll = () => {
       onScrollRef.current();
-      syncWritingBlockGutter(view);
     };
     const handleTableCellSelect = (event: Event) => {
       syncTableCellSelection(event.target);
-      syncWritingBlockGutter(view);
     };
     const handleTableCellKeyUp = (event: KeyboardEvent) => {
       if (!(event.target instanceof HTMLTextAreaElement)) return;
       syncTableCellSelection(event.target);
-      syncWritingBlockGutter(view);
     };
     const handleTableCellPointerUp = (event: PointerEvent) => {
       if (!(event.target instanceof HTMLTextAreaElement)) return;
@@ -2873,18 +1763,9 @@ export const MarkdownCodeEditor = forwardRef<
           clientX: event.clientX,
           clientY: event.clientY,
         });
-        syncWritingBlockGutter(view);
       });
     };
     const handleEditorPointerDown = (event: PointerEvent) => {
-      // A new pointer interaction supersedes the delayed correction from the
-      // previous text click. This also covers gutter controls that prevent the
-      // compatibility `mousedown` event from firing.
-      if (singleClickCorrectionTimerRef.current !== null) {
-        window.clearTimeout(singleClickCorrectionTimerRef.current);
-        singleClickCorrectionTimerRef.current = null;
-      }
-      pendingSingleClickCorrectionRef.current = null;
       const current = tableCellSelectionRef.current;
       const activeCell = activeTableCellRef.current;
       if (
@@ -2898,7 +1779,6 @@ export const MarkdownCodeEditor = forwardRef<
       activeTableCellRef.current = null;
       delete host.dataset.tableBlockActive;
       onSelectionChangeRef.current();
-      syncWritingBlockGutter(view);
     };
     const handleEditorMultiClick = (event: MouseEvent) => {
       const target =
@@ -2943,150 +1823,42 @@ export const MarkdownCodeEditor = forwardRef<
       });
       if (remembered) pinEditorScroll(view, remembered.scrollTop);
       view.focus();
-      syncWritingBlockGutter(view);
       onSelectionChangeRef.current({
         clientX: event.clientX,
         clientY: event.clientY,
       });
     };
+    // Let CodeMirror own the entire gesture, including the anchor at the
+    // end of a wrapped line, the final range and edge autoscroll.
     const handleTextSelectionStart = (event: MouseEvent) => {
-      if (singleClickCorrectionTimerRef.current !== null) {
-        window.clearTimeout(singleClickCorrectionTimerRef.current);
-        singleClickCorrectionTimerRef.current = null;
-      }
-      pendingSingleClickCorrectionRef.current = null;
       if (
-        event.detail !== 1 ||
-        event.button !== 0 ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        event.shiftKey
-      ) {
-        pointerTextSelectionRef.current = null;
-        return;
+        event.button !== 0 || event.detail !== 1 ||
+        !(event.target instanceof Element) ||
+        !event.target.closest(".cm-line") ||
+        event.target.closest("textarea,input,button,.cm-rich-block")
+      ) return;
+      selectingByMouse = true;
+      if (view.state.field(selectionPreview, false) !== undefined) {
+        const line = activeEditingLineRange(view.state, view.hasFocus);
+        view.dispatch({ effects: holdPreviewForSelection.of({ line }) });
       }
-      const target = event.target;
-      const element =
-        target instanceof Element
-          ? target
-          : target instanceof Node
-            ? target.parentElement
-            : null;
-      if (
-        !element?.closest(".cm-line") ||
-        element.closest(
-          "textarea,input,button,.cm-rich-block",
-        )
-      ) {
-        pointerTextSelectionRef.current = null;
-        return;
-      }
-      const clickedLine = sourceLineRangeAtEventTarget(view, event);
-      const pointerPosition = sourcePositionAtMouse(view, event);
-      const anchor = clickedLine
-          ? pointerPosition !== null &&
-          pointerPosition >= clickedLine.from &&
-          pointerPosition < clickedLine.to
-          ? pointerPosition
-          : clickedLine.from
-        : pointerPosition;
-      pointerTextSelectionRef.current =
-        anchor === null || !clickedLine
-          ? null
-          : {
-              anchor,
-              lineFrom: clickedLine.from,
-              lineTo: clickedLine.to,
-              startX: event.clientX,
-              startY: event.clientY,
-              scrollTop: view.scrollDOM.scrollTop,
-              dragging: false,
-            };
     };
-    const handleTextSelectionMove = (event: MouseEvent) => {
-      const gesture = pointerTextSelectionRef.current;
-      if (!gesture || (event.buttons & 1) !== 1) return;
-      if (
-        !gesture.dragging &&
-        Math.hypot(
-          event.clientX - gesture.startX,
-          event.clientY - gesture.startY,
-        ) < 3
-      ) {
-        return;
+    const handleTextSelectionEnd = (event: Event) => {
+      if (!selectingByMouse) return;
+      selectingByMouse = false;
+      if (view.state.field(selectionPreview, false)?.dragging) {
+        view.dispatch({ effects: holdPreviewForSelection.of(null) });
       }
-      const head = sourcePositionAtMouse(view, event);
-      if (head === null) return;
-      gesture.dragging = true;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      view.dispatch({
-        selection: { anchor: gesture.anchor, head },
-        annotations: Transaction.userEvent.of("select.pointer"),
-      });
-      pinEditorScroll(view, gesture.scrollTop, 1);
-      view.focus();
-      syncWritingBlockGutter(view);
-    };
-    const handleTextSelectionEnd = (event: MouseEvent) => {
-      const gesture = pointerTextSelectionRef.current;
-      if (!gesture) return;
-      if (!gesture.dragging) {
-        pointerTextSelectionRef.current = null;
-        const pendingCorrection = {
-          anchor: gesture.anchor,
-          lineFrom: gesture.lineFrom,
-          lineTo: gesture.lineTo,
-          clientX: event.clientX,
-          clientY: event.clientY,
-        };
-        pendingSingleClickCorrectionRef.current = pendingCorrection;
-        singleClickCorrectionTimerRef.current = window.setTimeout(() => {
-          singleClickCorrectionTimerRef.current = null;
-          if (pendingSingleClickCorrectionRef.current !== pendingCorrection) {
-            return;
-          }
-          pendingSingleClickCorrectionRef.current = null;
-          if (!view.dom.isConnected) return;
-          const head = view.state.selection.main.head;
-          if (head >= gesture.lineFrom && head <= gesture.lineTo) return;
-          view.dispatch({
-            selection: { anchor: gesture.anchor },
-            annotations: Transaction.userEvent.of("select.pointer"),
-          });
-          view.focus();
-          syncWritingBlockGutter(view);
-          onSelectionChangeRef.current({
-            clientX: event.clientX,
-            clientY: event.clientY,
-          });
-        }, 180);
-        return;
-      }
-      const head = sourcePositionAtMouse(view, event);
-      if (head !== null) {
-        view.dispatch({
-          selection: { anchor: gesture.anchor, head },
-          annotations: Transaction.userEvent.of("select.pointer"),
-        });
-      }
-      pointerTextSelectionRef.current = null;
-      pinEditorScroll(view, gesture.scrollTop);
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      view.focus();
-      syncWritingBlockGutter(view);
-      onSelectionChangeRef.current({
-        clientX: event.clientX,
-        clientY: event.clientY,
-      });
+      onContextChangeRef.current?.(editorFormattingContext(view.state));
+      onSelectionChangeRef.current(event instanceof MouseEvent
+        ? { clientX: event.clientX, clientY: event.clientY }
+        : undefined);
     };
     view.scrollDOM.addEventListener("scroll", handleScroll, { passive: true });
     host.addEventListener("mousedown", handleTextSelectionStart, true);
     host.addEventListener("mousedown", handleEditorMultiClick, true);
-    window.addEventListener("mousemove", handleTextSelectionMove, true);
-    window.addEventListener("mouseup", handleTextSelectionEnd, true);
+    window.addEventListener("blur", handleTextSelectionEnd);
+    window.addEventListener("mouseup", handleTextSelectionEnd);
     host.addEventListener("select", handleTableCellSelect, true);
     host.addEventListener("keyup", handleTableCellKeyUp, true);
     host.addEventListener("pointerup", handleTableCellPointerUp, true);
@@ -3100,17 +1872,12 @@ export const MarkdownCodeEditor = forwardRef<
       view.scrollDOM.removeEventListener("scroll", handleScroll);
       host.removeEventListener("mousedown", handleTextSelectionStart, true);
       host.removeEventListener("mousedown", handleEditorMultiClick, true);
-      window.removeEventListener("mousemove", handleTextSelectionMove, true);
-      window.removeEventListener("mouseup", handleTextSelectionEnd, true);
+      window.removeEventListener("blur", handleTextSelectionEnd);
+      window.removeEventListener("mouseup", handleTextSelectionEnd);
       host.removeEventListener("select", handleTableCellSelect, true);
       host.removeEventListener("keyup", handleTableCellKeyUp, true);
       host.removeEventListener("pointerup", handleTableCellPointerUp, true);
       host.removeEventListener("pointerdown", handleEditorPointerDown, true);
-      if (singleClickCorrectionTimerRef.current !== null) {
-        window.clearTimeout(singleClickCorrectionTimerRef.current);
-        singleClickCorrectionTimerRef.current = null;
-      }
-      pendingSingleClickCorrectionRef.current = null;
       tableCellSelectionRef.current = null;
       activeTableCellRef.current = null;
       delete host.dataset.tableBlockActive;
@@ -3121,7 +1888,6 @@ export const MarkdownCodeEditor = forwardRef<
     ariaDescribedBy,
     commandPlatform,
     syncTableCellSelection,
-    syncWritingBlockGutter,
   ]);
 
   useLayoutEffect(() => {
@@ -3129,6 +1895,12 @@ export const MarkdownCodeEditor = forwardRef<
     if (!view) return;
     view.dom.dataset.lineDirection = lineDirection;
   }, [lineDirection]);
+
+  // CSS typography changes don't necessarily resize the editor's viewport.
+  // Remeasure wrapped lines for cursor movement, pointer offsets and scrolling.
+  useLayoutEffect(() => {
+    if (mode === "live") viewRef.current?.requestMeasure();
+  }, [mode, writingLayout?.fontSize, writingLayout?.lineHeight]);
 
   useLayoutEffect(() => {
     const view = viewRef.current;
@@ -3141,20 +1913,6 @@ export const MarkdownCodeEditor = forwardRef<
             ? livePreviewExtensionRef.current
             : [],
         ),
-        contextualHintsCompartmentRef.current.reconfigure(
-          mode === "live" && contextualHintsVisible && writingBlockGutter
-            ? contextualShortcutHintsExtension(commandPlatform)
-            : [],
-        ),
-        blockMenuGutterCompartmentRef.current.reconfigure(
-          mode === "live" ? blockMenuGutter.current : [],
-        ),
-        ...(mode === "source"
-          ? [
-              clearStructuralBlockSelection.of(null),
-              setActiveEditingBlockRange.of(null),
-            ]
-          : []),
       ],
     });
     view.scrollDOM.scrollTop = scrollTop;
@@ -3175,18 +1933,14 @@ export const MarkdownCodeEditor = forwardRef<
     view.contentDOM.setAttribute(
       "aria-keyshortcuts",
       mode === "source"
-        ? "Tab Shift+Tab Control+Enter Meta+Enter Control+D Meta+D Control+A Meta+A Control+F Meta+F"
-        : "Escape Tab Shift+Tab Shift+Enter Alt+ArrowUp Alt+ArrowDown Control+Enter Meta+Enter Control+D Meta+D Control+A Meta+A",
+        ? "Tab Shift+Tab Control+A Meta+A Control+F Meta+F"
+        : "Escape Tab Shift+Tab Shift+Enter Control+A Meta+A Control+F Meta+F",
     );
     if (mode === "source") delete view.dom.dataset.livePreviewFallback;
-    syncWritingBlockGutter(view);
   }, [
     commandPlatform,
-    contextualHintsVisible,
     livePreviewEnabled,
     mode,
-    syncWritingBlockGutter,
-    writingBlockGutter,
   ]);
 
   useEffect(() => {
@@ -3208,10 +1962,6 @@ export const MarkdownCodeEditor = forwardRef<
     externalUpdateRef.current = true;
     view.dispatch({
       changes: { from: 0, to: currentValue.length, insert: value },
-      effects: [
-        clearStructuralBlockSelection.of(null),
-        setActiveEditingBlockRange.of(null),
-      ],
       annotations: Transaction.addToHistory.of(false),
     });
     externalUpdateRef.current = false;
@@ -3286,12 +2036,13 @@ export const MarkdownCodeEditor = forwardRef<
         if (!view || view.scrollDOM.clientHeight <= 0) return null;
         const bounds = view.scrollDOM.getBoundingClientRect();
         const probeY = bounds.top + Math.max(72, Math.min(bounds.height - 72, bounds.height * 0.42));
-        const position = view.posAtCoords(
+        const row = tableRowAtProbe(view, probeY);
+        const position = row?.from ?? view.posAtCoords(
           { x: bounds.left + Math.max(1, bounds.width / 2), y: probeY },
           false,
         );
         const lineStart = view.state.doc.lineAt(position).from;
-        const coordinates = view.coordsAtPos(lineStart, 1);
+        const coordinates = row ?? view.coordsAtPos(lineStart, 1);
         const range = Math.max(0, view.scrollDOM.scrollHeight - view.scrollDOM.clientHeight);
         return {
           sourceOffset: lineStart,
@@ -3317,7 +2068,7 @@ export const MarkdownCodeEditor = forwardRef<
       },
       getBlockRange(position) {
         const view = viewRef.current;
-        return view ? movableEditorBlockAt(view.state, position) : null;
+        return view ? resolveMarkdownBlockRange(view.state.doc.toString(), position) : null;
       },
       getRangeClientRect(from, to) {
         const view = viewRef.current;
@@ -3462,21 +2213,26 @@ export const MarkdownCodeEditor = forwardRef<
           view.dispatch({ effects: EditorView.announce.of(announcement) });
         }
         onSelectionChangeRef.current();
-        if (view) syncWritingBlockGutter(view);
         return true;
       },
       restoreSemanticAnchor(anchor) {
         const view = viewRef.current;
         if (!view) return;
         const position = Math.max(0, Math.min(anchor.sourceOffset, view.state.doc.length));
-        view.dispatch({ effects: EditorView.scrollIntoView(position, { y: "center" }) });
-        requestAnimationFrame(() => {
+        const align = () => {
+          if (viewRef.current !== view) return;
           const bounds = view.scrollDOM.getBoundingClientRect();
           const probeY = bounds.top + Math.max(72, Math.min(bounds.height - 72, bounds.height * 0.42));
-          const coordinates = view.coordsAtPos(position, 1);
+          const coordinates = tableRowAtSource(view, position)?.getBoundingClientRect() ?? view.coordsAtPos(position, 1);
           if (!coordinates) return;
           view.scrollDOM.scrollTop += coordinates.top - (probeY + anchor.viewportOffset);
-        });
+        };
+        if (tableRowAtSource(view, position)) {
+          align();
+          return;
+        }
+        view.dispatch({ effects: EditorView.scrollIntoView(position, { y: "center" }) });
+        requestAnimationFrame(align);
       },
       redo() {
         const view = viewRef.current;
@@ -3505,305 +2261,15 @@ export const MarkdownCodeEditor = forwardRef<
         if (view) undo(view);
       },
     }),
-    [readActiveTableCell, readTableCellSelection, syncWritingBlockGutter, value],
+    [readActiveTableCell, readTableCellSelection, value],
   );
 
   return (
     <div
       ref={hostRef}
       id={id}
-      className={`markdown-code-editor ${writingBlockGutter ? "has-writing-block-gutter" : ""} ${className ?? ""}`.trim()}
+      className={`markdown-code-editor ${className ?? ""}`.trim()}
     >
-      {writingBlockGutter && (
-        <>
-          <div
-            ref={writingDropIndicatorRef}
-            className="writing-block-drop-indicator"
-            aria-hidden="true"
-            hidden
-          />
-          <div
-            ref={writingGutterRef}
-            className="writing-block-gutter"
-            aria-label="کنترل‌های بلوک فعال"
-          >
-          <MagicWandTrigger
-            className="writing-block-ai-trigger"
-            iconSize={17}
-            title="گفت‌وگو دربارهٔ این بلاک"
-            aria-label="گفت‌وگو با راوی هوشمند دربارهٔ بلاک فعال"
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              const view = viewRef.current;
-              if (!view) return;
-              const range = movableEditorBlockAt(
-                view.state,
-                writingGutterLineFromRef.current,
-              );
-              if (!range) return;
-              onOpenAiForBlockRef.current?.({
-                ...range,
-                content: view.state.doc.sliceString(range.from, range.to),
-              });
-            }}
-          />
-          <button
-            className="writing-block-type-trigger"
-            type="button"
-            title="نوع بلوک"
-            aria-label="بازکردن منوی ساختار خط فعال"
-            aria-haspopup="menu"
-            aria-expanded={writingBlockMenuOpen}
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              onBlockMenuRef.current?.(
-                writingGutterLineFromRef.current,
-                event.currentTarget,
-                "gutter",
-              );
-            }}
-          >
-            <Notes size={18} aria-hidden="true" />
-          </button>
-          <button
-            className="writing-block-drag-handle"
-            type="button"
-            title="برای جابجایی بلوک بکشید؛ با Alt+بالا/پایین نیز جابه‌جا می‌شود"
-            aria-label="انتخاب و جابجایی بلوک فعال"
-            aria-keyshortcuts="Enter Space Escape Alt+ArrowUp Alt+ArrowDown Control+D Meta+D"
-            aria-pressed={false}
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              if (suppressDragHandleClickRef.current) {
-                suppressDragHandleClickRef.current = false;
-                return;
-              }
-              const view = viewRef.current;
-              if (!view) return;
-              selectEditorBlock(view, writingGutterLineFromRef.current);
-              syncWritingBlockGutter(view);
-            }}
-            onPointerDown={(event) => {
-              if (
-                event.button !== 0 ||
-                !event.isPrimary ||
-                pointerEditorDragRef.current
-              ) {
-                return;
-              }
-              const lineFrom = writingGutterLineFromRef.current;
-              const view = viewRef.current;
-              if (!view) return;
-              const handle = event.currentTarget;
-              const selectionPosition =
-                activeTableCellRef.current?.blockFrom ??
-                view.state.selection.main.head;
-              const listItemContext = activeListItemContext(
-                view,
-                selectionPosition,
-              );
-              if (listItemContext) {
-                pointerEditorDragRef.current = {
-                  kind: "list-item",
-                  pointerId: event.pointerId,
-                  handle,
-                  sourcePosition: selectionPosition,
-                  sourceSiblingIndex: listItemContext.siblingIndex,
-                  startX: event.clientX,
-                  startY: event.clientY,
-                  dragging: false,
-                  targetIndex: null,
-                };
-              } else {
-                const operations = structuralBlockOperations(view);
-                pointerEditorDragRef.current = {
-                  kind: "block",
-                  pointerId: event.pointerId,
-                  handle,
-                  sourceBlockId: operations.blockIdAt(lineFrom),
-                  sourceBlockIndex: operations.blockIndexAt(lineFrom),
-                  sourceLineFrom: lineFrom,
-                  startX: event.clientX,
-                  startY: event.clientY,
-                  dragging: false,
-                  targetIndex: null,
-                };
-              }
-              handle.dataset.pointerId = String(event.pointerId);
-              handle.focus({ preventScroll: true });
-              try {
-                handle.setPointerCapture(event.pointerId);
-              } catch {
-                cleanupPointerBlockDrag();
-                return;
-              }
-              event.preventDefault();
-              event.stopPropagation();
-            }}
-            onPointerMove={(event) => {
-              const drag = pointerEditorDragRef.current;
-              const view = viewRef.current;
-              if (!drag || drag.pointerId !== event.pointerId || !view) return;
-              if (
-                !drag.dragging &&
-                Math.hypot(
-                  event.clientX - drag.startX,
-                  event.clientY - drag.startY,
-                ) < 4
-              ) {
-                return;
-              }
-              if (!drag.dragging) {
-                drag.dragging = true;
-                drag.handle.dataset.dragging = "true";
-                const host = hostRef.current;
-                if (host) {
-                  if (drag.kind === "list-item") {
-                    host.dataset.listItemDragging = "true";
-                  } else {
-                    host.dataset.blockDragging = "true";
-                  }
-                }
-                suppressDragHandleClickRef.current = true;
-                if (drag.kind === "block") {
-                  selectEditorBlock(view, drag.sourceLineFrom);
-                } else {
-                  view.dispatch({
-                    effects: EditorView.announce.of(
-                      "آیتم و زیرمجموعه‌هایش برای جابه‌جایی گرفته شدند.",
-                    ),
-                    annotations: Transaction.userEvent.of(
-                      "select.list.item.drag",
-                    ),
-                  });
-                }
-              }
-              event.preventDefault();
-              event.stopPropagation();
-              updatePointerDropTarget(view, event.clientY);
-            }}
-            onPointerUp={(event) => {
-              const drag = pointerEditorDragRef.current;
-              const view = viewRef.current;
-              if (!drag || drag.pointerId !== event.pointerId) return;
-              const shouldDrop = drag.dragging && drag.targetIndex !== null;
-              const targetIndex = drag.targetIndex;
-              if (drag.dragging) {
-                event.preventDefault();
-                event.stopPropagation();
-              }
-              cleanupPointerBlockDrag(drag.dragging);
-              if (drag.dragging) {
-                window.setTimeout(() => {
-                  suppressDragHandleClickRef.current = false;
-                }, 0);
-              }
-              if (!view || !shouldDrop || targetIndex === null) return;
-              if (drag.kind === "list-item") {
-                const context = activeListItemContext(
-                  view,
-                  drag.sourcePosition,
-                );
-                if (!context) return;
-                applyMarkdownListEdit(
-                  view,
-                  context.range,
-                  planMarkdownListItemMoveTo(
-                    context.source,
-                    context.localPosition,
-                    targetIndex,
-                  ),
-                );
-              } else {
-                const operations = structuralBlockOperations(view);
-                applyStructuralBlockOperation(
-                  view,
-                  operations.moveTo(drag.sourceBlockId, targetIndex),
-                );
-              }
-              syncWritingBlockGutter(view);
-            }}
-            onPointerCancel={(event) => {
-              const drag = pointerEditorDragRef.current;
-              if (!drag || drag.pointerId !== event.pointerId) return;
-              event.preventDefault();
-              event.stopPropagation();
-              cleanupPointerBlockDrag();
-            }}
-            onLostPointerCapture={(event) => {
-              const drag = pointerEditorDragRef.current;
-              if (drag?.pointerId === event.pointerId) cleanupPointerBlockDrag();
-            }}
-            onKeyDown={(event) => {
-              const view = viewRef.current;
-              if (!view) return;
-              if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                const drag = pointerEditorDragRef.current;
-                cleanupPointerBlockDrag();
-                if (clearEditorBlockSelection(view)) {
-                  syncWritingBlockGutter(view);
-                } else if (
-                  drag?.kind === "list-item" ||
-                  writingGutterRef.current?.dataset.dragScope === "list-item"
-                ) {
-                  view.focus();
-                }
-                return;
-              }
-              const modifier = event.ctrlKey || event.metaKey;
-              if (
-                modifier &&
-                !event.shiftKey &&
-                !event.altKey &&
-                event.key.toLowerCase() === "d"
-              ) {
-                event.preventDefault();
-                event.stopPropagation();
-                const operations = structuralBlockOperations(view);
-                applyStructuralBlockOperation(
-                  view,
-                  operations.duplicate(
-                    operations.blockIdAt(writingGutterLineFromRef.current),
-                  ),
-                );
-                syncWritingBlockGutter(view);
-                return;
-              }
-              if (!event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) {
-                return;
-              }
-              if (
-                event.nativeEvent.isComposing ||
-                view.composing ||
-                imeCompositionActiveRef.current
-              ) {
-                return;
-              }
-              event.preventDefault();
-              event.stopPropagation();
-              const direction = event.key === "ArrowUp" ? "up" : "down";
-              const movedListItem =
-                writingGutterRef.current?.dataset.dragScope === "list-item" &&
-                editActiveListItem(
-                  view,
-                  direction === "up" ? "move-up" : "move-down",
-                );
-              if (!movedListItem) reorderEditorBlock(view, direction);
-              syncWritingBlockGutter(view);
-            }}
-          >
-            <GripVertical size={18} aria-hidden="true" />
-          </button>
-          </div>
-        </>
-      )}
     </div>
   );
 });

@@ -18,6 +18,9 @@ export default defineConfig({
     "nested-list-blocks.spec.ts",
     "double-click-selection.spec.ts",
     "text-selection-regression.spec.ts",
+    "writing-pointer-selection-stability.spec.ts",
+    "writer-session.spec.ts",
+    "writing-settings.spec.ts",
     "w04-active-block.spec.ts",
     "w05-block-type-menu.spec.ts",
     "w06-writing-dark.spec.ts",
@@ -72,6 +75,7 @@ export default defineConfig({
   reporter: [["line"]],
   use: {
     baseURL: externalBaseURL ?? "http://127.0.0.1:3143",
+    channel: process.env.PLAYWRIGHT_CHROME_CHANNEL === "1" ? "chrome" : undefined,
     trace: "retain-on-failure",
   },
   webServer: externalBaseURL

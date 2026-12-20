@@ -66,9 +66,10 @@ test("a connected but inactive provider is reusable without another login", () =
   assert.equal(result.states["google-drive"], "idle");
 });
 
-test("automatic tour is limited to a new installation, independently of account connections", () => {
-  assert.equal(shouldAutoOpenFirstRun({ firstLaunch: true }, false), true);
-  assert.equal(shouldAutoOpenFirstRun({ firstLaunch: true }, true), false);
-  assert.equal(shouldAutoOpenFirstRun({ firstLaunch: false }, false), false);
-  assert.equal(shouldAutoOpenFirstRun({ firstLaunch: false }, true), false);
+test("welcome tour depends only on completion, including markers from older versions", () => {
+  assert.equal(shouldAutoOpenFirstRun(null), true);
+  assert.equal(shouldAutoOpenFirstRun("not-json"), true);
+  assert.equal(shouldAutoOpenFirstRun('{"completed":false}'), true);
+  assert.equal(shouldAutoOpenFirstRun('{"completed":true,"version":1}'), false);
+  assert.equal(shouldAutoOpenFirstRun('{"completed":true,"version":0}'), false);
 });

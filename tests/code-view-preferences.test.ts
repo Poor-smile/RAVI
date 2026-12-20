@@ -15,7 +15,6 @@ test("code view preferences use safe defaults and preserve valid choices", () =>
     ),
     {
       toolbarVisible: false,
-      contextualHintsVisible: true,
       lineDirection: "ltr",
     },
   );
@@ -25,7 +24,6 @@ test("code view preferences use safe defaults and preserve valid choices", () =>
     ),
     {
       toolbarVisible: false,
-      contextualHintsVisible: true,
       lineDirection: "auto",
     },
   );
@@ -33,13 +31,11 @@ test("code view preferences use safe defaults and preserve valid choices", () =>
     parseCodeViewPreferences(
       JSON.stringify({
         toolbarVisible: true,
-        contextualHintsVisible: false,
-        lineDirection: "rtl",
+          lineDirection: "rtl",
       }),
     ),
     {
       toolbarVisible: true,
-      contextualHintsVisible: false,
       lineDirection: "rtl",
     },
   );

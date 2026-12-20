@@ -30,13 +30,13 @@ const key = (binding: KeyBinding, label?: string): ShortcutGuideKey => ({
 export const SHORTCUT_GUIDE_SECTIONS: ShortcutGuideSection[] = [
   {
     id: "blocks",
-    title: "ساخت و مدیریت بلاک",
+    title: "نوشتن و فهرست‌ها",
     items: [
       {
         id: "block-enter",
         title: "ادامهٔ نوشتن داخل ساختار فعلی",
         description:
-          "در متن، خط تازه‌ای داخل همان بلاک می‌سازد؛ در List Block یک آیتم هم‌سطح اضافه می‌کند.",
+          "در متن خط تازه می‌سازد؛ در فهرست یک آیتم هم‌سطح اضافه می‌کند.",
         context: "داخل ویرایشگر",
         keys: [key({ code: "Enter" })],
       },
@@ -45,7 +45,7 @@ export const SHORTCUT_GUIDE_SECTIONS: ShortcutGuideSection[] = [
         title: "ساخت خط تازه داخل آیتم",
         description:
           "بدون ساخت آیتم جدید، یک خط دیگر به متن همان آیتم لیست اضافه می‌کند.",
-        context: "داخل آیتم List Block",
+        context: "داخل آیتم فهرست",
         keys: [key({ code: "Enter", shift: true })],
       },
       {
@@ -53,48 +53,10 @@ export const SHORTCUT_GUIDE_SECTIONS: ShortcutGuideSection[] = [
         title: "تغییر سطح آیتم و زیرمجموعه‌ها",
         description:
           "Tab آیتم را زیر آیتم هم‌سطح قبلی می‌برد و Shift+Tab آن را یک سطح بیرون می‌آورد.",
-        context: "داخل آیتم List Block",
+        context: "داخل آیتم فهرست",
         keys: [
           key({ code: "Tab" }),
           key({ code: "Tab", shift: true }),
-        ],
-      },
-      {
-        id: "list-item-reorder",
-        title: "جابه‌جایی آیتم و زیرمجموعه‌ها",
-        description:
-          "با دستگیره یا Alt+بالا/پایین، آیتم فعال را همراه زیرمجموعه‌ها میان آیتم‌های هم‌سطح جابه‌جا می‌کند.",
-        context: "داخل آیتم List Block",
-        keys: [
-          key({ code: "ArrowUp", alt: true }, "Alt+↑"),
-          key({ code: "ArrowDown", alt: true }, "Alt+↓"),
-        ],
-      },
-      {
-        id: "block-insert-after",
-        title: "ثبت بلاک و ساخت Text Block بعدی",
-        description:
-          "از کل بلاک فعلی خارج می‌شود و نشانگر را به یک بلاک متن مستقل می‌برد.",
-        context: "داخل بلاک فعال",
-        keys: [key({ code: "Enter", primary: true })],
-      },
-      {
-        id: "block-duplicate",
-        title: "تکثیر کامل بلاک",
-        description:
-          "محتوا و فراداده را یک‌جا کپی می‌کند و تمرکز را به نسخهٔ جدید می‌برد.",
-        context: "بلاک فعال یا انتخاب‌شده",
-        keys: [key({ code: "KeyD", primary: true })],
-      },
-      {
-        id: "block-reorder",
-        title: "جابه‌جایی کامل بلاک",
-        description:
-          "همان خروجی Drag را دارد و در ابتدا یا انتهای سند بدون تغییر می‌ماند.",
-        context: "خارج از آیتم لیست؛ بلاک فعال یا انتخاب‌شده",
-        keys: [
-          key({ code: "ArrowUp", alt: true }, "Alt+↑"),
-          key({ code: "ArrowDown", alt: true }, "Alt+↓"),
         ],
       },
     ],
@@ -105,10 +67,10 @@ export const SHORTCUT_GUIDE_SECTIONS: ShortcutGuideSection[] = [
     items: [
       {
         id: "slash-open",
-        title: "بازکردن منوی نوع بلاک",
+        title: "بازکردن منوی درج",
         description:
           "با ادامهٔ تایپ، جست‌وجوی فارسی یا انگلیسی داخل همان منو انجام می‌شود.",
-        context: "فقط ابتدای Empty Block",
+        context: "ابتدای هر خط خالی",
         keys: [key({ code: "Slash" }, "/")],
       },
       {
@@ -127,7 +89,7 @@ export const SHORTCUT_GUIDE_SECTIONS: ShortcutGuideSection[] = [
         id: "slash-accept-dismiss",
         title: "انتخاب یا بستن منو",
         description:
-          "Enter نوع بلاک را انتخاب می‌کند؛ Escape منو را می‌بندد و تمرکز را به بلاک خالی برمی‌گرداند.",
+          "Enter گزینه را درج می‌کند؛ Escape منو را می‌بندد و نوشتن را ادامه می‌دهید.",
         context: "وقتی منوی / باز است",
         keys: [key({ code: "Enter" }), key({ code: "Escape" })],
       },

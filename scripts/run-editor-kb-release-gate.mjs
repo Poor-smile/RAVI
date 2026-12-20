@@ -29,19 +29,18 @@ const stages = [
     args: [npmCli, "run", "typecheck"],
   },
   {
-    name: "ED-KB-01/02 — block ranges and structural service",
+    name: "ED-KB-01/02 — Markdown ranges and list editing",
     command: process.execPath,
     args: [
       "--import",
       "tsx",
       "--test",
       "tests/block-range-resolver.test.ts",
-      "tests/block-operations.test.ts",
       "tests/list-blocks.test.ts",
     ],
   },
   {
-    name: "ED-KB-03..11 — structural keyboard, drag, double-click and Slash Menu",
+    name: "ED-KB-03..11 — continuous writing, double-click and Slash Menu",
     command: process.execPath,
     args: [
       playwrightCli,

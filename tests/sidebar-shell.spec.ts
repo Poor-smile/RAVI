@@ -218,7 +218,7 @@ test("empty dark uses the independent W02 surface hierarchy", async ({ page }) =
   expect(surfaces).toEqual({
     titlebar: "rgb(14, 19, 15)",
     commandbar: "rgb(24, 30, 26)",
-    workspace: "rgb(38, 56, 45)",
+    workspace: "rgb(26, 33, 28)",
     rail: "rgb(16, 20, 17)",
     office: "rgb(24, 30, 26)",
     officeIcon: "rgb(20, 26, 22)",
@@ -266,7 +266,7 @@ test("empty dark uses the independent W02 surface hierarchy", async ({ page }) =
     railRadius: "6px",
     shellRadius: "14px",
     shortcutColor: "rgb(242, 245, 241)",
-    brandCursor: "pointer",
+    brandCursor: "default",
   });
 });
 

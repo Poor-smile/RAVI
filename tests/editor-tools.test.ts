@@ -82,7 +82,7 @@ test("slash menu exposes the approved structural block aliases", () => {
   );
 });
 
-test("slash query requires the beginning of an otherwise empty block", () => {
+test("slash query requires the beginning of a new source line", () => {
   assert.equal(slashMenuQueryFromLine("/"), "");
   assert.equal(slashMenuQueryFromLine("/h1"), "h1");
   assert.equal(slashMenuQueryFromLine("/فرمول"), "فرمول");

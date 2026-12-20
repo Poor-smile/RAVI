@@ -48,10 +48,10 @@ test("P19 lists the complete active catalog with search and real keycaps", async
   await expect(saveRow.locator("kbd")).toHaveText(["Ctrl", "S"]);
   await expect(
     dialog.locator('[data-settings-shortcut-id="block-insert-after"] kbd'),
-  ).toHaveText(["Ctrl", "Enter"]);
+  ).toHaveCount(0);
   await expect(
     dialog.locator('[data-settings-shortcut-id="block-reorder"] kbd'),
-  ).toHaveText(["Alt", "↑", "Alt", "↓"]);
+  ).toHaveCount(0);
   const dividerRow = dialog.locator(
     '[data-settings-shortcut-id="edit.divider"]',
   );
@@ -139,7 +139,7 @@ test("P19 lists the complete active catalog with search and real keycaps", async
 test("P19 formats macOS keycaps and keeps the full catalog responsive", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1024, height: 844 });
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     window.localStorage.clear();
     Object.defineProperty(navigator, "platform", {
@@ -159,10 +159,10 @@ test("P19 formats macOS keycaps and keeps the full catalog responsive", async ({
   });
   await expect(
     dialog.locator('[data-settings-shortcut-id="block-insert-after"] kbd'),
-  ).toHaveText(["⌘", "Enter"]);
+  ).toHaveCount(0);
   await expect(
     dialog.locator('[data-settings-shortcut-id="block-reorder"] kbd'),
-  ).toHaveText(["Option", "↑", "Option", "↓"]);
+  ).toHaveCount(0);
 
   await search.fill("⌘ S");
   await expect(
@@ -176,7 +176,7 @@ test("P19 formats macOS keycaps and keeps the full catalog responsive", async ({
   await lastShortcut.scrollIntoViewIfNeeded();
   await expect(lastShortcut).toBeVisible();
 
-  const compact = await page.evaluate(() => {
+  const mobile = await page.evaluate(() => {
     const input = document.querySelector<HTMLInputElement>(
       ".settings-shortcut-search input",
     )!;
@@ -198,16 +198,16 @@ test("P19 formats macOS keycaps and keeps the full catalog responsive", async ({
       ),
     };
   });
-  expect(compact.pageOverflow).toBeLessThanOrEqual(0);
-  expect(compact.contentOverflow).toBeLessThanOrEqual(0);
-  expect(compact.inputHeight).toBeGreaterThanOrEqual(42);
-  expect(compact.rowsStacked).toBe(false);
+  expect(mobile.pageOverflow).toBeLessThanOrEqual(0);
+  expect(mobile.contentOverflow).toBeLessThanOrEqual(0);
+  expect(mobile.inputHeight).toBeGreaterThanOrEqual(44);
+  expect(mobile.rowsStacked).toBe(true);
 
   await dialog.locator(".shortcut-settings-content").evaluate((element) => {
     element.scrollTop = 0;
   });
   await page.screenshot({
-    path: ".artifacts/p19-settings-shortcuts-compact.png",
+    path: ".artifacts/p19-settings-shortcuts-mobile.png",
     fullPage: false,
   });
 });

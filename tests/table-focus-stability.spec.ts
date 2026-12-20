@@ -3,6 +3,62 @@ import { expect, test } from "@playwright/test";
 
 const document = "| ردیف | توضیحات |\n| --- | --- |\n| ۱ | متن فارسی |\n| ۲ | نمونه دوم |\n\nپایان سند\n";
 
+const longTable = [
+  "| ردیف | سال میلادی | عنوان برنامه | کشور |",
+  "| ---: | :--- | :--- | :--- |",
+  ...Array.from({ length: 64 }, (_, i) =>
+    `| ${(i + 1).toLocaleString("fa-IR")} | ۲۰۲۶ | International Dialogue، یک عنوان بلند برای آزمون نمایش متن فارسی و لاتین در یک سلول، تهران | ایران |`),
+].join("\n");
+
+for (const mode of ["live", "proof"] as const) {
+  test(`a whole-document 64-row table stays mounted when scrolled and unfocused in ${mode}`, async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator(".app-shell")).toHaveAttribute("data-hydrated", "true");
+    await page.locator('input[type=file][accept*=".md"]').first().setInputFiles({
+      name: "جدول بلند.md", mimeType: "text/markdown", buffer: Buffer.from(longTable),
+    });
+    await page.getByRole("button", { name: "بازگشت به میز", exact: true }).click();
+    await page.getByRole("button", { name: mode === "live" ? "ویرایش روان" : "نمونه‌خوانی دوبرگی", exact: true }).click();
+    const host = page.locator(mode === "live" ? "#markdown-editor" : "#writing-editor");
+    const table = host.locator(".cm-rich-table");
+    await expect(table.locator("tbody tr")).toHaveCount(64);
+    if (mode === "live") {
+      await page.getByRole("button", { name: "راوی هوشمند", exact: true }).click();
+      await expect(page.locator(".ai-chat-panel")).toBeVisible();
+    } else {
+      await page.getByRole("button", { name: /فعال‌کردن تم (تاریک|روشن)/ }).first().focus();
+    }
+    const stable = await host.evaluate(async root => {
+      const scroller = root.querySelector(".cm-scroller")!;
+      const grid = root.querySelector(".cm-rich-table");
+      if (!grid) return "showing source";
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      for (const fraction of [0.5, 1, 0.3]) {
+        scroller.scrollTop = (scroller.scrollHeight - scroller.clientHeight) * fraction;
+        await frame();
+        await frame();
+        const top = scroller.scrollTop;
+        for (let i = 0; i < 10; i++) {
+          await frame();
+          if (!grid.isConnected) return "grid removed";
+          if (Math.abs(scroller.scrollTop - top) > 2) return "scroll jump";
+        }
+      }
+      return "stable";
+    });
+    expect(stable).toBe("stable");
+    if (mode === "live") await expect(page.locator(".ai-context-conflict")).toHaveCount(0);
+    const cell = table.locator('textarea[data-table-row="63"][data-table-column="2"]');
+    await cell.click();
+    await cell.fill("ردیف آخر ویرایش شد");
+    await expect(cell).toHaveValue("ردیف آخر ویرایش شد");
+    await page.waitForTimeout(350);
+    await expect(cell).toBeFocused();
+    await expect(cell).toBeInViewport();
+    await expect(table.locator("tbody tr")).toHaveCount(64);
+  });
+}
+
 for (const mode of ["live", "proof"] as const) {
   test(`table presentation survives external focus and theme changes in ${mode}`, async ({ page }, info) => {
     await page.goto("/");

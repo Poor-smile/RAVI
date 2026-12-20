@@ -198,7 +198,7 @@ test("R10 preserves the active theme in the 1180×858 Graph Viewer", async ({
   expect(contract.colors).toEqual({
     viewer: "rgb(232, 235, 226)",
     header: "rgb(252, 253, 249)",
-    canvas: "rgb(255, 255, 255)",
+    canvas: "rgb(250, 251, 247)",
     preview: "rgba(0, 0, 0, 0)",
     toolbar: "rgb(255, 255, 255)",
   });
@@ -294,7 +294,7 @@ test("R10 keeps zoom, fit, pan, native fullscreen and Reading return semantics",
 test("R10 separates its toolbar and preview in a short landscape viewport", async ({
   page,
 }) => {
-  await openReadingFixture(page, READING_FIXTURE, { width: 1024, height: 640 });
+  await openReadingFixture(page, READING_FIXTURE, { width: 667, height: 375 });
   const { diagram } = await openGraphViewer(page);
   const geometry = await diagram.evaluate((node) => {
     const bounds = (selector: string) => {

@@ -18,10 +18,6 @@ import { editTableSource, tableSourceEditing } from "./table-presentation";
 import { detectBlockTextDirection } from "../markdown/text-direction";
 import { findFormulaBlocks } from "../formula/blocks";
 import {
-  structuralBlockSelection,
-  transactionChangesStructuralBlockSelection,
-} from "./block-selection";
-import {
   createLiveLinkPopoverExtension,
   HorizontalRuleWidget,
   RevealSourceWidget,
@@ -44,8 +40,6 @@ import {
   parseFence,
   parseGfmTable,
   parseMarkdownImage,
-  resolveMarkdownBlockRange,
-  markdownBlockRangesInView,
 } from "./rich-blocks";
 
 export type LivePreviewFailure = {
@@ -55,139 +49,37 @@ export type LivePreviewFailure = {
 
 export type ScanRange = { from: number; to: number };
 
-export const setActiveEditingBlockRange = StateEffect.define<ScanRange | null>();
-
-const activeEditingBlockRangeField = StateField.define<ScanRange | null>({
+// Changing which Markdown is visible can rewrap the text under the pointer.
+// Keep the pre-click layout through a drag, including while its result is
+// selected. A simple click still reveals source as soon as the button is up.
+export const holdPreviewForSelection = StateEffect.define<{ line: ScanRange | null } | null>();
+type HeldPreview = { line: ScanRange | null; dragging: boolean };
+export const selectionPreview = StateField.define<HeldPreview | null>({
   create: () => null,
-  update(value, transaction) {
-    let next = value
-      ? {
-          from: transaction.changes.mapPos(value.from, -1),
-          to: transaction.changes.mapPos(value.to, 1),
-        }
-      : null;
-    let explicitlySet = false;
+  update(held, transaction) {
+    if (transaction.docChanged) return null;
     for (const effect of transaction.effects) {
-      if (effect.is(setActiveEditingBlockRange)) {
-        next = effect.value;
-        explicitlySet = true;
-      }
-    }
-    if (!explicitlySet && transaction.docChanged && value) {
-      let replacesWholeDocument = false;
-      transaction.changes.iterChanges((fromA, toA) => {
-        if (
-          fromA === 0 &&
-          toA === transaction.startState.doc.length
-        ) {
-          replacesWholeDocument = true;
-        }
-      });
-      // A wholesale replacement (paste/import/test automation) belongs to a
-      // new document shape. Keeping the previous block range here exposes
-      // only a stale fragment in Live Edit and makes block-scoped shortcuts
-      // operate on the wrong content.
-      if (replacesWholeDocument) next = null;
-    }
-    if (
-      !explicitlySet &&
-      transaction.docChanged &&
-      value &&
-      value.to > value.from &&
-      next &&
-      next.from === next.to
-    ) {
-      const previousContent = transaction.startState.doc.sliceString(
-        value.from,
-        value.to,
-      );
-      const nextSource = transaction.newDoc.toString();
-      const head = transaction.state.selection.main.head;
-      let nearest = -1;
-      let nearestDistance = Number.POSITIVE_INFINITY;
-      for (
-        let match = nextSource.indexOf(previousContent);
-        match >= 0;
-        match = nextSource.indexOf(previousContent, match + 1)
-      ) {
-        const distance = head < match
-          ? match - head
-          : head > match + previousContent.length
-            ? head - (match + previousContent.length)
-            : 0;
-        if (distance < nearestDistance) {
-          nearest = match;
-          nearestDistance = distance;
-        }
-      }
-      next = nearest >= 0
-        ? { from: nearest, to: nearest + previousContent.length }
+      if (!effect.is(holdPreviewForSelection)) continue;
+      if (effect.value) return { line: effect.value.line, dragging: true };
+      return held && !transaction.newSelection.main.empty
+        ? { ...held, dragging: false }
         : null;
     }
-    if (next && transaction.selection && !explicitlySet) {
-      const head = transaction.state.selection.main.head;
-      if (head < next.from || head > next.to) next = null;
-    }
-    return next;
+    return transaction.selection && !held?.dragging ? null : held;
   },
 });
 
-/** Install once in the editor core so block identity survives mode changes. */
-export const activeEditingBlockRangeExtension = activeEditingBlockRangeField;
-
-function transactionChangesActiveEditingBlockRange(transaction: {
-  effects: readonly StateEffect<unknown>[];
-}) {
-  return transaction.effects.some((effect) =>
-    effect.is(setActiveEditingBlockRange),
-  );
-}
-
-let cachedActiveBlockDocument: Text | null = null;
-let cachedActiveBlockPosition = -1;
-let cachedActiveBlockRange: ScanRange | null = null;
-
-/**
- * Live Edit is block-scoped. Enter may add any number of source lines inside
- * the current block, but only an explicit structural command may activate a
- * different block. Structural selection owns the range while it is present;
- * otherwise the complete Markdown block containing the caret is editable.
- */
-export function activeEditingBlockRange(
+/** Reveal syntax on the caret's line without retaining an editing block. */
+export function activeEditingLineRange(
   state: EditorState,
   editorFocused: boolean,
 ): ScanRange | null {
-  const selectedBlock = structuralBlockSelection(state);
-  if (selectedBlock) {
-    return { from: selectedBlock.from, to: selectedBlock.to };
-  }
   if (!editorFocused) return null;
-
-  const retainedBlock = state.field(activeEditingBlockRangeField, false);
-  if (retainedBlock) return retainedBlock;
-
+  const held = state.field(selectionPreview, false);
+  if (held) return held.line;
   const selection = state.selection.main;
-  // While the user extends a text selection, `head` moves across Markdown
-  // blocks. Driving the active editing block from that moving endpoint makes
-  // Live Preview repeatedly collapse one block and expand the next, changing
-  // geometry underneath the pointer. The anchor is stable for the lifetime of
-  // the gesture, so keep the originating block active until the selection is
-  // collapsed again.
-  const activePosition = selection.empty ? selection.head : selection.anchor;
-  if (
-    cachedActiveBlockDocument === state.doc &&
-    cachedActiveBlockPosition === activePosition
-  ) {
-    return cachedActiveBlockRange;
-  }
-  const block = resolveMarkdownBlockRange(
-    state.doc.toString(),
-    activePosition,
-  );
-  cachedActiveBlockDocument = state.doc;
-  cachedActiveBlockPosition = activePosition;
-  cachedActiveBlockRange = { from: block.from, to: block.to };
-  return cachedActiveBlockRange;
+  const line = state.doc.lineAt(selection.empty ? selection.head : selection.anchor);
+  return { from: line.from, to: line.to };
 }
 
 const INLINE_NODES = new Set([
@@ -232,8 +124,11 @@ function mergeRanges(ranges: ScanRange[]) {
   return merged;
 }
 
-export function livePreviewScanRanges(view: EditorView): ScanRange[] {
-  const ranges = view.visibleRanges.map((range) => {
+export function livePreviewScanRanges(
+  view: EditorView,
+  sourceRanges: readonly ScanRange[] = view.visibleRanges,
+): ScanRange[] {
+  const ranges = sourceRanges.map((range) => {
     const firstLine = view.state.doc.lineAt(range.from);
     const lastLine = view.state.doc.lineAt(Math.max(range.from, range.to - 1));
     const fromLine = view.state.doc.line(Math.max(1, firstLine.number - 1));
@@ -242,8 +137,8 @@ export function livePreviewScanRanges(view: EditorView): ScanRange[] {
     );
     return { from: fromLine.from, to: toLine.to };
   });
-  const activeBlock = activeEditingBlockRange(view.state, view.hasFocus);
-  if (activeBlock) ranges.push(activeBlock);
+  const activeLineRange = activeEditingLineRange(view.state, view.hasFocus);
+  if (activeLineRange) ranges.push(activeLineRange);
   return mergeRanges(ranges);
 }
 
@@ -252,12 +147,12 @@ function selectionTouchesRange(
   node: { from: number; to: number },
   editorFocused: boolean,
 ) {
-  const activeBlock = activeEditingBlockRange(state, editorFocused);
-  if (!activeBlock) return false;
-  if (activeBlock.from === activeBlock.to) {
-    return node.from <= activeBlock.from && node.to >= activeBlock.to;
+  const activeLineRange = activeEditingLineRange(state, editorFocused);
+  if (!activeLineRange) return false;
+  if (activeLineRange.from === activeLineRange.to) {
+    return node.from <= activeLineRange.from && node.to >= activeLineRange.to;
   }
-  return node.from < activeBlock.to && node.to > activeBlock.from;
+  return node.from < activeLineRange.to && node.to > activeLineRange.from;
 }
 
 function selectionTouchesLine(
@@ -375,55 +270,6 @@ export function buildLivePreviewDecorations(view: EditorView) {
   const lineKeys = new Set<string>();
   const tree = syntaxTree(view.state);
   let documentFootnotes: ReturnType<typeof footnoteReferences> | null = null;
-
-  for (const block of markdownBlockRangesInView(view.state.doc.toString(), ranges)) {
-    const isScanned = ranges.some(
-      (range) => block.from <= range.to && block.to >= range.from,
-    );
-    if (!isScanned) continue;
-    const firstLine = view.state.doc.lineAt(block.from).number;
-    const lastLine = view.state.doc.lineAt(
-      Math.max(block.from, Math.min(view.state.doc.length, block.to) - 1),
-    ).number;
-    if (block.kind === "blank") {
-      addLineDecoration(
-        decorations,
-        lineKeys,
-        view.state,
-        view.state.doc.line(firstLine).from,
-        "cm-live-block-gap",
-      );
-      continue;
-    }
-    for (let lineNumber = firstLine; lineNumber <= lastLine; lineNumber += 1) {
-      const position = view.state.doc.line(lineNumber).from;
-      addLineDecoration(
-        decorations,
-        lineKeys,
-        view.state,
-        position,
-        `cm-live-block-line cm-live-block-${block.kind}`,
-      );
-      if (lineNumber === firstLine) {
-        addLineDecoration(
-          decorations,
-          lineKeys,
-          view.state,
-          position,
-          "cm-live-block-start",
-        );
-      }
-      if (lineNumber === lastLine) {
-        addLineDecoration(
-          decorations,
-          lineKeys,
-          view.state,
-          position,
-          "cm-live-block-end",
-        );
-      }
-    }
-  }
 
   for (const range of ranges) {
     tree.iterate({
@@ -732,21 +578,11 @@ export function buildLivePreviewDecorations(view: EditorView) {
     }
   }
 
-  const activeLine = view.state.doc.lineAt(view.state.selection.main.head);
-  if (!activeLine.text.trim()) {
-    addLineDecoration(
-      decorations,
-      lineKeys,
-      view.state,
-      activeLine.from,
-      "cm-live-empty-block",
-    );
-  }
-  const activeBlock = activeEditingBlockRange(view.state, view.hasFocus);
-  if (activeBlock) {
-    const firstLine = view.state.doc.lineAt(activeBlock.from).number;
+  const activeLineRange = activeEditingLineRange(view.state, view.hasFocus);
+  if (activeLineRange) {
+    const firstLine = view.state.doc.lineAt(activeLineRange.from).number;
     const lastLine = view.state.doc.lineAt(
-      Math.min(view.state.doc.length, activeBlock.to),
+      Math.min(view.state.doc.length, activeLineRange.to),
     ).number;
     for (let lineNumber = firstLine; lineNumber <= lastLine; lineNumber += 1) {
       addLineDecoration(
@@ -791,15 +627,30 @@ export function safelyBuildLiveDecorations<T>(
   }
 }
 
+// Both the toolbar and the rich renderer need the same formula locations.
+// Cursor motion in a long document must not rescan all its text.
+const formulaCache = new WeakMap<Text, ReturnType<typeof findFormulaBlocks>>();
+export function documentFormulas(doc: Text) {
+  let formulas = formulaCache.get(doc);
+  if (!formulas) {
+    formulas = findFormulaBlocks(doc.toString());
+    formulaCache.set(doc, formulas);
+  }
+  return formulas;
+}
+
 function buildRichBlockDecorations(
   view: EditorView,
   options: RichWidgetOptions,
 ) {
   const decorations: Range<Decoration>[] = [];
   const tree = syntaxTree(view.state);
-  const scanRanges = livePreviewScanRanges(view);
-  const source = view.state.doc.toString();
-  for (const block of findFormulaBlocks(source)) {
+  // A block replacement removes its own source from visibleRanges. When a
+  // table fills the viewport that list can be empty, causing the next frame
+  // to remove the grid and the following one to recreate it. Only the block
+  // pass needs the full viewport. Keep inline styling on visible text.
+  const scanRanges = livePreviewScanRanges(view, [view.viewport]);
+  for (const block of documentFormulas(view.state.doc)) {
     const visible = scanRanges.some(
       (range) => block.startOffset <= range.to && block.endOffset >= range.from,
     );
@@ -956,13 +807,12 @@ function createRichBlockExtension(
 
       update(update: ViewUpdate) {
         if (
-          update.transactions.some(t => t.effects.some(e => e.is(editTableSource))) ||
+          update.transactions.some(t => t.effects.some(e => e.is(editTableSource) || e.is(holdPreviewForSelection))) ||
           update.docChanged ||
+          syntaxTree(update.startState) !== syntaxTree(update.state) ||
           update.viewportChanged ||
-          update.selectionSet ||
-          update.focusChanged ||
-          update.transactions.some(transactionChangesStructuralBlockSelection) ||
-          update.transactions.some(transactionChangesActiveEditingBlockRange)
+          (update.selectionSet && !update.state.field(selectionPreview)?.dragging) ||
+          update.focusChanged
         ) {
           this.schedule();
         }
@@ -1019,9 +869,8 @@ export function createLivePreviewExtension({
       private failed = false;
       private readonly view: EditorView;
       private lastDocument: Text | null = null;
-      private lastSelection = "";
       private lastVisibleRanges = "";
-      private lastActiveBlock = "";
+      private lastActiveLine = "";
       private lastFocused: boolean | null = null;
 
       constructor(view: EditorView) {
@@ -1034,37 +883,32 @@ export function createLivePreviewExtension({
           update.docChanged ||
           update.viewportChanged ||
           update.selectionSet ||
-          update.focusChanged ||
-          update.transactions.some(transactionChangesStructuralBlockSelection) ||
-          update.transactions.some(transactionChangesActiveEditingBlockRange)
+          update.transactions.some(t => t.effects.some(e => e.is(holdPreviewForSelection))) ||
+          update.focusChanged
         ) {
           this.rebuild(update.view);
         }
       }
 
       rebuild(view: EditorView) {
-        const selection = view.state.selection.main;
-        const selectionSignature = `${selection.from}:${selection.to}:${selection.head}`;
         const visibleRangeSignature = view.visibleRanges
           .map((range) => `${range.from}:${range.to}`)
           .join("|");
-        const activeBlock = activeEditingBlockRange(view.state, view.hasFocus);
-        const activeBlockSignature = activeBlock
-          ? `${activeBlock.from}:${activeBlock.to}`
+        const activeLineRange = activeEditingLineRange(view.state, view.hasFocus);
+        const activeLineRangeSignature = activeLineRange
+          ? `${activeLineRange.from}:${activeLineRange.to}`
           : "";
         if (
           this.lastDocument === view.state.doc &&
-          this.lastSelection === selectionSignature &&
           this.lastVisibleRanges === visibleRangeSignature &&
-          this.lastActiveBlock === activeBlockSignature &&
+          this.lastActiveLine === activeLineRangeSignature &&
           this.lastFocused === view.hasFocus
         ) {
           return;
         }
         this.lastDocument = view.state.doc;
-        this.lastSelection = selectionSignature;
         this.lastVisibleRanges = visibleRangeSignature;
-        this.lastActiveBlock = activeBlockSignature;
+        this.lastActiveLine = activeLineRangeSignature;
         this.lastFocused = view.hasFocus;
         const result = safelyBuildLiveDecorations(
           () => buildLivePreviewDecorations(view),
@@ -1092,6 +936,7 @@ export function createLivePreviewExtension({
     { decorations: (plugin) => plugin.decorations },
   );
   return [
+    selectionPreview,
     tableSourceEditing,
     ...createRichBlockExtension(richWidgets, onFailure),
     decorationPlugin,

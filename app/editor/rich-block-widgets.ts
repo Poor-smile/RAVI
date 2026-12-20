@@ -1,5 +1,5 @@
 import { EditorView, WidgetType } from "@codemirror/view";
-import { isolateHistory } from "@codemirror/commands";
+import { isolateHistory, redo, undo } from "@codemirror/commands";
 import { Transaction } from "@codemirror/state";
 import katex from "katex";
 import type { FormulaBlock } from "../formula/blocks";
@@ -25,7 +25,6 @@ import {
   serializeGfmTable,
   updateGfmTableCell,
 } from "./rich-blocks";
-import { createStructuralBlockOperations } from "./block-operations";
 import { mixedScriptWordRangeAt } from "./text-selection";
 import { editTableSource } from "./table-presentation";
 
@@ -140,7 +139,6 @@ function widgetShell(
   label: string,
   from: number,
   to: number,
-  view: EditorView,
 ) {
   const figure = document.createElement("figure");
   figure.className = `cm-rich-block cm-rich-${kind}`;
@@ -150,40 +148,6 @@ function widgetShell(
   figure.dataset.richBlockTo = String(to);
   figure.setAttribute("role", "group");
   figure.setAttribute("aria-label", label);
-  figure.setAttribute(
-    "aria-keyshortcuts",
-    "Control+Enter Meta+Enter",
-  );
-  figure.addEventListener("keydown", (event) => {
-    if (
-      event.isComposing ||
-      (!event.ctrlKey && !event.metaKey) ||
-      event.altKey ||
-      event.shiftKey ||
-      event.key !== "Enter"
-    ) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    const operations = createStructuralBlockOperations(
-      view.state.doc.toString(),
-      { anchor: from, head: from },
-    );
-    const operation = operations.insertAfter(operations.blockIdAt(from));
-    if (!operation) return;
-    view.dispatch({
-      changes: operation.changes,
-      selection: operation.selection,
-      annotations: [
-        Transaction.addToHistory.of(true),
-        Transaction.userEvent.of(operation.userEvent),
-        isolateHistory.of("full"),
-      ],
-      effects: EditorView.announce.of(operation.announcement),
-    });
-    view.focus();
-  });
   return figure;
 }
 
@@ -370,7 +334,6 @@ export class TableBlockWidget extends SourceBlockWidget {
       `جدول با ${this.table.headers.length.toLocaleString("fa-IR")} ستون`,
       this.from,
       this.to,
-      view,
     );
     shell.dataset.tableFrom = String(this.from);
     shell.tabIndex = -1;
@@ -384,6 +347,7 @@ export class TableBlockWidget extends SourceBlockWidget {
     // becoming :---), destroying the widget and dirtying an untouched file.
     let committedSource = serializeGfmTable(draft);
     let committedTo = this.to;
+    let lastInputCell: string | null = null;
     let activeRow = -1;
     let activeColumn = 0;
     let selectionAnchor: TableCellPosition = { row: -1, column: 0 };
@@ -510,7 +474,7 @@ export class TableBlockWidget extends SourceBlockWidget {
     const commit = (
       next: TableDescriptor,
       focus: TableCellPosition | null,
-      announcement = "جدول به‌روزرسانی شد",
+      announcement: string | null = "جدول به‌روزرسانی شد",
     ) => {
       const markdown = serializeGfmTable(next);
       meta.textContent = `جدول · ${next.headers.length.toLocaleString("fa-IR")} × ${next.rows.length.toLocaleString("fa-IR")}`;
@@ -527,41 +491,18 @@ export class TableBlockWidget extends SourceBlockWidget {
       committedSource = markdown;
       committedTo = this.from + markdown.length;
       if (!focus) tableCellCommits.set(shell, { from: this.from, source: markdown });
+      const currentCell = cellKey({ row: activeRow, column: activeColumn });
+      const annotations = announcement
+        ? [isolateHistory.of("full")]
+        : [Transaction.userEvent.of("input.type")];
+      if (!announcement && lastInputCell !== currentCell) annotations.push(isolateHistory.of("before"));
+      lastInputCell = announcement ? null : currentCell;
       view.dispatch({
         changes: { from: this.from, to: replacedTo, insert: markdown },
-        annotations: isolateHistory.of("full"),
-        effects: EditorView.announce.of(announcement),
+        annotations,
+        effects: announcement ? EditorView.announce.of(announcement) : [],
       });
       if (focus) focusCell(focus.row, focus.column);
-    };
-
-    const insertTextBlockAfter = () => {
-      const markdown = serializeGfmTable(draft);
-      const documentSource = view.state.doc.toString();
-      const committedDocument = `${documentSource.slice(0, this.from)}${markdown}${documentSource.slice(committedTo)}`;
-      const operations = createStructuralBlockOperations(committedDocument, {
-        anchor: this.from,
-        head: this.from,
-      });
-      const operation = operations.insertAfter(operations.blockIdAt(this.from));
-      if (!operation) return;
-      const insertion = operation.changes[0];
-      if (!insertion || insertion.from !== this.from + markdown.length) return;
-      view.dispatch({
-        changes: {
-          from: this.from,
-          to: committedTo,
-          insert: `${markdown}${insertion.insert}`,
-        },
-        selection: operation.selection,
-        annotations: [
-          Transaction.addToHistory.of(true),
-          Transaction.userEvent.of(operation.userEvent),
-          isolateHistory.of("full"),
-        ],
-        effects: EditorView.announce.of("بلاک متنی بعد از جدول ساخته شد"),
-      });
-      view.focus();
     };
 
     const leaveTableVertically = (direction: -1 | 1) => {
@@ -951,7 +892,7 @@ export class TableBlockWidget extends SourceBlockWidget {
       );
       editor.setAttribute(
         "aria-keyshortcuts",
-        "Control+A Meta+A Control+Enter Meta+Enter ArrowUp ArrowDown ArrowLeft ArrowRight Control+ArrowUp Control+ArrowDown Control+ArrowLeft Control+ArrowRight Meta+ArrowUp Meta+ArrowDown Meta+ArrowLeft Meta+ArrowRight Tab Shift+Tab Enter",
+        "Control+A Meta+A ArrowUp ArrowDown ArrowLeft ArrowRight Control+ArrowUp Control+ArrowDown Control+ArrowLeft Control+ArrowRight Meta+ArrowUp Meta+ArrowDown Meta+ArrowLeft Meta+ArrowRight Tab Shift+Tab Enter",
       );
       editor.style.textAlign = draft.alignments[column] ?? "start";
       editor.addEventListener("focus", () => {
@@ -960,7 +901,13 @@ export class TableBlockWidget extends SourceBlockWidget {
         preserveSelectionOnFocus = false;
       });
       editor.addEventListener("pointerdown", (event) => {
-        if (!event.shiftKey) return;
+        if (!event.shiftKey) {
+          if (event.button === 0) {
+            setCellSelection({ row, column });
+            cellEditor.dataset.editing = "true";
+          }
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
         preserveSelectionOnFocus = true;
@@ -993,13 +940,20 @@ export class TableBlockWidget extends SourceBlockWidget {
       editor.addEventListener("beforeinput", () => {
         cellEditor.dataset.editing = "true";
       });
-      editor.addEventListener("input", () => {
+      editor.addEventListener("input", (event) => {
         draft = updateGfmTableCell(draft, row, column, editor.value);
         renderTableCellPreview(preview, editor.value);
         if (editor.dataset.renderFormattedPreview === "true") {
           delete editor.dataset.renderFormattedPreview;
           cellEditor.dataset.editing = "false";
+        } else if (!(event as InputEvent).isComposing) {
+          // Save and session recovery must see edits even while this cell
+          // retains focus. Reuse its DOM to preserve the caret.
+          commit(draft, null, null);
         }
+      });
+      editor.addEventListener("compositionend", () => {
+        commit(draft, null, null);
       });
       editor.addEventListener("raavi:commit-table-edit", () => commit(draft, null));
       editor.addEventListener("blur", (event) => {
@@ -1016,15 +970,73 @@ export class TableBlockWidget extends SourceBlockWidget {
           commit(draft, null);
         });
       });
-      editor.addEventListener("keydown", (event) => {
-        if (event.isComposing) return;
-        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+      const copyCells = (event: ClipboardEvent) => {
+        if (!event.clipboardData || selectedCellCount() <= 1) return;
+        const { rowFrom, rowTo, columnFrom, columnTo } = selectionRange();
+        const rows = [];
+        for (let index = rowFrom; index <= rowTo; index++) {
+          const cells = index < 0 ? draft.headers : draft.rows[index];
+          rows.push(cells.slice(columnFrom, columnTo + 1));
+        }
+        event.clipboardData.setData("text/plain", rows.map(values => values.join("\t")).join("\n"));
+        event.clipboardData.setData("application/x-raavi-cells", JSON.stringify(rows));
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.type === "cut") {
+          draft = clearGfmTableCells(draft, selectionRange());
+          commit(draft, { row, column }, "سلول‌های انتخابی بریده شدند");
+        }
+      };
+      editor.addEventListener("copy", copyCells);
+      editor.addEventListener("cut", copyCells);
+      editor.addEventListener("paste", (event) => {
+        const text = event.clipboardData?.getData("text/plain").replace(/\r\n?/gu, "\n");
+        const grid = event.clipboardData?.getData("application/x-raavi-cells");
+        let rows: string[][] | undefined;
+        if (grid) {
+          try {
+            const parsed: unknown = JSON.parse(grid);
+            if (Array.isArray(parsed) && parsed.length && parsed.every(values =>
+              Array.isArray(values) && values.length && values.every(value => typeof value === "string")
+            ) && parsed.map(values => values.join("\t")).join("\n") === text) rows = parsed;
+          } catch { /* Fall back to plain text from external applications. */ }
+        }
+        if (!rows) {
+          if (!text || (!text.includes("\t") && !(selectedCellCount() > 1 && text.includes("\n")))) return;
+          rows = text.replace(/\n$/u, "").split("\n").map(line => line.split("\t"));
+        }
+        const { rowFrom, columnFrom } = selectionRange();
+        const width = rows.reduce((max, cells) => Math.max(max, cells.length), 0);
+        if (columnFrom + width > draft.headers.length || rowFrom + rows.length > draft.rows.length) {
           event.preventDefault();
           event.stopPropagation();
-          insertTextBlockAfter();
+          meta.textContent = "برای جای‌گذاری، ابتدا ردیف یا ستون اضافه کنید";
+          view.dispatch({ effects: EditorView.announce.of(meta.textContent) });
           return;
         }
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+        event.preventDefault();
+        event.stopPropagation();
+        rows.forEach((values, offset) => {
+          const index = rowFrom + offset;
+          const cells = index < 0 ? draft.headers : draft.rows[index];
+          values.forEach((value, i) => { cells[columnFrom + i] = value; });
+        });
+        commit(draft, { row: rowFrom, column: columnFrom }, "سلول‌ها جای‌گذاری شدند");
+      });
+      editor.addEventListener("keydown", (event) => {
+        if (event.isComposing) return;
+        const primary = (event.ctrlKey || event.metaKey) && !event.altKey;
+        if (primary && (event.code === "KeyZ" || event.code === "KeyY")) {
+          // Undo once in document history. Native textarea history can split
+          // each input into separate steps and cannot undo a rectangular cut.
+          event.preventDefault();
+          event.stopPropagation();
+          const command = event.code === "KeyY" || event.shiftKey ? redo : undo;
+          // Rich decorations rebuild on the next frame, after dispatch.
+          if (command(view)) focusCell(row, column);
+          return;
+        }
+        if (primary && !event.shiftKey && (event.code === "KeyA" || event.key.toLowerCase() === "a")) {
           event.preventDefault();
           event.stopPropagation();
           setCellSelection({ row, column });
@@ -1034,13 +1046,15 @@ export class TableBlockWidget extends SourceBlockWidget {
           });
           return;
         }
-        if (event.key === "Delete" && selectedCellCount() > 1) {
+        if ((event.key === "Delete" || event.key === "Backspace") && selectedCellCount() > 1) {
           event.preventDefault();
           event.stopPropagation();
           draft = clearGfmTableCells(draft, selectionRange());
           commit(draft, { row: activeRow, column: activeColumn }, "محتوای سلول‌های انتخابی پاک شد");
           return;
         }
+        if (event.shiftKey && !event.altKey && selectedCellCount() === 1 &&
+            (primary || event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
         if (
           event.shiftKey &&
           ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)
@@ -1217,7 +1231,6 @@ export class ImageBlockWidget extends SourceBlockWidget {
       this.imageData.alt || "تصویر بدون متن جایگزین",
       this.from,
       this.to,
-      view,
     );
     const { header, actions } = widgetHeader("تصویر", this.imageData.alt || "متن جایگزین ندارد");
     actions.append(this.editButton(view));
@@ -1312,7 +1325,6 @@ export class AudioBlockWidget extends SourceBlockWidget {
       `فایل صوتی ${this.audioData.fileName}`,
       this.from,
       this.to,
-      view,
     );
     shell.dataset.audioSource = this.audioData.source;
 
@@ -1494,7 +1506,6 @@ export class MermaidBlockWidget extends SourceBlockWidget {
       "نمودار Mermaid",
       this.from,
       this.to,
-      view,
     );
     const { header, actions } = widgetHeader("نمودار", "Mermaid");
     if (this.openStudio) actions.append(actionButton("بازکردن در استودیو", () => this.openStudio?.(this.from, this.to)));
@@ -1592,7 +1603,6 @@ export class FormulaBlockWidget extends SourceBlockWidget {
       accessibleName,
       this.from,
       this.to,
-      view,
     );
     shell.dataset.formulaFrom = String(this.block.startOffset);
     const { header, actions } = widgetHeader("فرمول", "رندر‌شده");

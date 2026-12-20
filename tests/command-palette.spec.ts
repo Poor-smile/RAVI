@@ -92,8 +92,7 @@ test.describe("Persian command palette", () => {
         .locator('[data-command-id="view.commandPalette"]'),
     ).toBeVisible();
     await expect(page.locator('[data-command-id="file.export"]')).toBeVisible();
-    await expect(page.locator('.header-overflow-grid [data-command-id="help.about"]')).toBeVisible();
-    await expect(page.locator('.topbar .brand[data-command-id="help.about"]')).toBeVisible();
+    await expect(page.locator('[data-command-id="help.about"]')).toBeVisible();
     await page.keyboard.press("Escape");
 
     await openTestDocument(page);
@@ -134,20 +133,20 @@ test.describe("Persian command palette", () => {
       .click();
     await editor.focus();
     await page.keyboard.type("/");
-    const slashMenu = page.getByRole("menu", { name: "نوع بلوک" });
+    const slashMenu = page.getByRole("menu", { name: "درج با /" });
     await expect(slashMenu).toBeVisible();
-    await expect(slashMenu.getByRole("menuitemradio")).toHaveCount(15);
+    await expect(slashMenu.getByRole("menuitem")).toHaveCount(15);
     await expect(slashMenu).toContainText("تیتر ۱");
     await expect(
-      slashMenu.getByRole("menuitemradio", { name: "بلوک کد" }),
+      slashMenu.getByRole("menuitem", { name: "بلوک کد" }),
     ).toBeVisible();
     await expect(
-      slashMenu.getByRole("menuitemradio", { name: "جداکننده" }),
+      slashMenu.getByRole("menuitem", { name: "جداکننده" }),
     ).toBeVisible();
-    const imageBlock = slashMenu.getByRole("menuitemradio", {
+    const imageBlock = slashMenu.getByRole("menuitem", {
       name: "تصویر",
     });
-    const formulaBlock = slashMenu.getByRole("menuitemradio", {
+    const formulaBlock = slashMenu.getByRole("menuitem", {
       name: "فرمول",
     });
     await imageBlock.scrollIntoViewIfNeeded();

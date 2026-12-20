@@ -1237,7 +1237,8 @@ test.describe("reading continuity audit", () => {
 
       await setReadingProgress(page, 0.52);
       const beforeNarrowViewport = await readingMetric(page);
-      await page.setViewportSize({ width: 1024, height: 820 });
+      const desktopOnly = process.env.RAAVI_DESKTOP_ONLY === "1";
+      await page.setViewportSize({ width: desktopOnly ? 1024 : 780, height: 820 });
       await page.waitForTimeout(480);
       results.push(
         compareScenario(
@@ -1246,6 +1247,30 @@ test.describe("reading continuity audit", () => {
           await readingMetric(page),
         ),
       );
+
+      if (!desktopOnly) {
+        const beforePortraitViewport = await readingMetric(page);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.waitForTimeout(520);
+        results.push(
+          compareScenario(
+            "تغییر به نمای موبایل عمودی",
+            beforePortraitViewport,
+            await readingMetric(page),
+          ),
+        );
+
+        const beforeLandscapeViewport = await readingMetric(page);
+        await page.setViewportSize({ width: 844, height: 390 });
+        await page.waitForTimeout(520);
+        results.push(
+          compareScenario(
+            "چرخش شبیه‌سازی‌شده به نمای افقی",
+            beforeLandscapeViewport,
+            await readingMetric(page),
+          ),
+        );
+      }
 
       const beforeWideViewport = await readingMetric(page);
       await page.setViewportSize({ width: 1368, height: 820 });

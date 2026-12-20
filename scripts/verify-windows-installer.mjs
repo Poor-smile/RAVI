@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { extractFile, listPackage, statFile } from "@electron/asar";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -114,6 +115,23 @@ const desktopMain = await readFile(path.join(workspace, "desktop", "main.mjs"), 
 for (const marker of ["requestSingleInstanceLock", 'app.on("second-instance"', 'app.on("open-file"']) {
   assert(desktopMain.includes(marker), `Desktop file-open lifecycle is missing ${marker}`);
 }
+
+// The packager reads sizes before streaming the archive. A live test server
+// writing SQLite files in dist can invalidate offsets even for package.json.
+// Checking only the container size and its hash misses this failure.
+let verifiedFiles = 0;
+for (const entry of listPackage(artifacts.asar)) {
+  const relative = entry.replace(/^[/\\]/u, "");
+  assert(!relative.split(/[/\\]/u).includes(".wrangler"), "Test data in application archive");
+  const file = statFile(artifacts.asar, relative);
+  if (!file.integrity || file.unpacked) continue;
+  const hash = createHash("sha256").update(extractFile(artifacts.asar, relative)).digest("hex");
+  assert(hash === file.integrity.hash, `Invalid archive content for ${relative}`);
+  verifiedFiles++;
+}
+const manifest = JSON.parse(extractFile(artifacts.asar, "package.json").toString("utf8"));
+assert(manifest.version === version && manifest.main === packageJson.main, "Unexpected packaged manifest");
+console.log(`Verified ${verifiedFiles} archived files`);
 
 const results = {
   version,

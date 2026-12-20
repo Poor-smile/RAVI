@@ -75,7 +75,7 @@ test("P13 connects Review, Preparing and Success to the real DOCX flow", async (
   const returnTarget = await openExport(page);
   const dialog = page.locator(".export-modal");
 
-  await dialog.getByRole("button", { name: "Word", exact: true }).click();
+  await dialog.getByRole("button", { name: "خروجی DOCX" }).click();
   await expect(page.getByRole("dialog", { name: "بازبینی خروجی" })).toBeVisible();
   await expect(page.locator(".export-review li")).toHaveCount(2);
   await expect(page.getByText("۲ مورد نیاز به بازبینی است")).toBeVisible();
@@ -128,8 +128,8 @@ test("P13 connects Review, Preparing and Success to the real DOCX flow", async (
 
   await page.getByRole("button", { name: "بازگشت" }).click();
   await expect(page.getByRole("dialog", { name: "خروجی سند" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Word", exact: true })).toBeFocused();
-  await dialog.getByRole("button", { name: "Word", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Word (.docx) — قابل ویرایش" })).toBeFocused();
+  await dialog.getByRole("button", { name: "خروجی DOCX" }).click();
   await expect(page.getByRole("dialog", { name: "بازبینی خروجی" })).toBeVisible();
   await confirmation.check();
   await continueButton.click();
@@ -201,7 +201,7 @@ test("P13 exposes a recoverable Error state and retries without changing the doc
     } as unknown as NonNullable<typeof window.raaviDesktop>;
   });
   await openExport(page);
-  await page.getByRole("button", { name: "Word", exact: true }).click();
+  await page.getByRole("button", { name: "خروجی DOCX" }).click();
 
   const errorDialog = page.getByRole("dialog", { name: "خروجی ساخته نشد" });
   await expect(errorDialog).toBeVisible();

@@ -81,11 +81,11 @@ export function ShortcutHelpDialog({
         <div className="shortcut-modal-guide-heading">
           <div>
             <span>رفتارهای ویرایشگر</span>
-            <h3>Enter با Ctrl/Cmd+Enter یکی نیست</h3>
+            <h3>خط جدید با Enter، درج با /</h3>
           </div>
           <p>
-            Enter نوشتن را در ساختار فعلی ادامه می‌دهد؛ Ctrl/Cmd+Enter از کل
-            بلاک خارج می‌شود و یک Text Block مستقل می‌سازد.
+            Enter خط تازه می‌سازد. در ابتدای هر خط خالی / را بزنید تا منوی
+            درج باز شود؛ با Escape به نوشتن برگردید.
           </p>
         </div>
         <ShortcutGuideSections environment={environment} />

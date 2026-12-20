@@ -184,10 +184,10 @@ test.describe("ویرایش روان روی یک منبع Markdown", () => {
     const initialScroll = await scroller.evaluate((element) => element.scrollTop);
 
     const dragStart = await textPoint(latinLine, 0);
-    const dragEnd = await textPoint(latinLine, "selectableAlpha ".length);
+    const dragEnd = await textPoint(latinLine, "selectableAlpha".length);
     await page.mouse.move(dragStart.x, dragStart.y);
     await page.mouse.down();
-    await page.mouse.move(dragEnd.x + 4, dragEnd.y, { steps: 6 });
+    await page.mouse.move(dragEnd.x, dragEnd.y, { steps: 6 });
     await page.mouse.up();
     await expect(page.locator(".editor-selection-mini-menu")).toHaveCount(0);
     await page.keyboard.press("Control+c");

@@ -168,8 +168,7 @@ test("P15 Editing settings persist and drive the real Code surface", async ({
   const contextualHintsSwitch = dialog.getByRole("switch", {
     name: "راهنمای کلیدهای بلاک فعال",
   });
-  await expect(contextualHintsSwitch).toHaveAttribute("aria-checked", "true");
-  await contextualHintsSwitch.click();
+  await expect(contextualHintsSwitch).toHaveCount(0);
   await toolbarSwitch.click();
   await dialog
     .getByRole("radiogroup", { name: "جهت پیش‌فرض خطوط" })
@@ -185,7 +184,6 @@ test("P15 Editing settings persist and drive the real Code surface", async ({
     )
     .toEqual({
       toolbarVisible: false,
-      contextualHintsVisible: false,
       lineDirection: "rtl",
     });
   await page.screenshot({

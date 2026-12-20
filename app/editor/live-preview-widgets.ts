@@ -198,6 +198,11 @@ export function createLiveLinkPopoverExtension() {
       private readonly error = document.createElement("small");
       private readonly openLink = document.createElement("a");
       private descriptor: LinkDescriptor | null = null;
+      private openTimer: ReturnType<typeof setTimeout> | null = null;
+      private readonly cancelOpen = () => {
+        if (this.openTimer !== null) clearTimeout(this.openTimer);
+        this.openTimer = null;
+      };
       private readonly onEditorPointerDown: (event: PointerEvent) => void;
       private readonly onDocumentPointerUp: (event: PointerEvent) => void;
       private readonly onDocumentPointerDown: (event: PointerEvent) => void;
@@ -277,7 +282,7 @@ export function createLiveLinkPopoverExtension() {
         });
 
         this.onEditorPointerDown = (event) => {
-          if (event.button !== 0) return;
+          if (event.button !== 0 || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return;
           if (!(event.target instanceof Element)) return;
           const link = event.target.closest<HTMLElement>(".cm-live-link");
           if (!link || !view.contentDOM.contains(link)) return;
@@ -306,23 +311,34 @@ export function createLiveLinkPopoverExtension() {
           // A short click edits the link. A real drag remains available for
           // native text selection, including drags that begin on link text.
           if (movement > 6) return;
-          this.open(pending.targetRect, pending.descriptor);
+          // A second press should select the label, not focus the URL field.
+          this.openTimer = setTimeout(() => {
+            this.openTimer = null;
+            if (view.hasFocus && view.dom.isConnected && view.state.selection.main.empty) {
+              this.open(pending.targetRect, pending.descriptor);
+            }
+          }, 350);
         };
         this.onDocumentPointerDown = (event) => {
+          this.cancelOpen();
+          this.pendingLinkInteraction = null;
           if (this.dom.hidden || !(event.target instanceof Node)) return;
           if (this.dom.contains(event.target)) return;
-          const element = event.target instanceof Element ? event.target : null;
-          const link = element?.closest(".cm-live-link");
-          if (link && view.contentDOM.contains(link)) return;
           this.close(false);
         };
         view.dom.addEventListener("pointerdown", this.onEditorPointerDown);
+        view.dom.addEventListener("keydown", this.cancelOpen, true);
+        view.scrollDOM.addEventListener("wheel", this.onScroll);
         document.addEventListener("pointerup", this.onDocumentPointerUp);
-        document.addEventListener("pointerdown", this.onDocumentPointerDown);
+        document.addEventListener("pointerdown", this.onDocumentPointerDown, true);
       }
 
-      update(update: { docChanged: boolean; viewportChanged: boolean }) {
-        if (update.docChanged || update.viewportChanged) this.close(false);
+      private readonly onScroll = () => this.close(false);
+
+      update(update: { docChanged: boolean }) {
+        // Focusing the URL field hides the source syntax and can change the
+        // viewport itself. Only an edit or deliberate navigation should close it.
+        if (update.docChanged) this.close(false);
       }
 
       private open(targetRect: DOMRect, descriptor: LinkDescriptor) {
@@ -347,10 +363,8 @@ export function createLiveLinkPopoverExtension() {
             : Math.max(8, targetRect.top - rootRect.top - popoverHeight - 8);
         this.dom.style.left = `${left}px`;
         this.dom.style.top = `${top}px`;
-        queueMicrotask(() => {
-          this.input.focus();
-          this.input.select();
-        });
+        this.input.focus({ preventScroll: true });
+        this.input.select();
       }
 
       private refreshValidation() {
@@ -382,15 +396,19 @@ export function createLiveLinkPopoverExtension() {
       }
 
       private close(restoreFocus: boolean) {
+        this.cancelOpen();
         this.dom.hidden = true;
         this.descriptor = null;
         if (restoreFocus) this.view.focus();
       }
 
       destroy() {
+        this.cancelOpen();
         this.view.dom.removeEventListener("pointerdown", this.onEditorPointerDown);
+        this.view.dom.removeEventListener("keydown", this.cancelOpen, true);
+        this.view.scrollDOM.removeEventListener("wheel", this.onScroll);
         document.removeEventListener("pointerup", this.onDocumentPointerUp);
-        document.removeEventListener("pointerdown", this.onDocumentPointerDown);
+        document.removeEventListener("pointerdown", this.onDocumentPointerDown, true);
         this.dom.remove();
       }
     },

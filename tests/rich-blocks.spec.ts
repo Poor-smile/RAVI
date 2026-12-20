@@ -175,22 +175,17 @@ test.describe("بلوک‌های غنی در ویرایش روان", () => {
     await expect(toolbar).toBeVisible();
     await expect(toolbar.getByRole("button")).toHaveCount(8);
     const blockGutter = page.locator("#markdown-editor .writing-block-gutter");
-    await expect(blockGutter).toBeVisible();
-    await expect(blockGutter).toHaveAttribute("data-block-selected", "true");
-    await expect(blockGutter.getByRole("button")).toHaveCount(3);
+    await expect(blockGutter).toHaveCount(0);
 
-    const [cellBox, toolbarBox, tableBox, gutterBox] = await Promise.all([
+    const [cellBox, toolbarBox, tableBox] = await Promise.all([
       cell.boundingBox(),
       toolbar.boundingBox(),
       page.locator(".cm-rich-table").first().boundingBox(),
-      blockGutter.boundingBox(),
     ]);
     expect(cellBox).not.toBeNull();
     expect(toolbarBox).not.toBeNull();
     expect(tableBox).not.toBeNull();
-    expect(gutterBox).not.toBeNull();
     expect(Math.abs((toolbarBox?.x ?? 0) - (cellBox?.x ?? 0))).toBeLessThan(520);
-    expect(Math.abs((gutterBox?.y ?? 0) - (tableBox?.y ?? 0))).toBeLessThan(24);
     await page.screenshot({
       path: ".artifacts/table-cell-selection-toolbar.png",
       fullPage: true,
@@ -367,68 +362,35 @@ test.describe("بلوک‌های غنی در ویرایش روان", () => {
     expect(Math.abs(scrollAfter - scrollBefore)).toBeLessThanOrEqual(8);
   });
 
-  test("shows only table-valid shortcuts below the active rich table", async ({
-    page,
-  }) => {
+  test("table shortcuts remain available without a block hint below the table", async ({ page }) => {
     await openFixture(page);
     const table = page.locator(".cm-rich-table").first();
-    const cell = table.locator("tbody textarea").first();
-    const hint = page.getByRole("note", {
-      name: "میان‌برهای بلاک فعال",
-    });
-
+    const cells = table.locator("tbody textarea");
+    const cell = cells.first();
     await cell.focus();
-    await expect(hint).toBeVisible();
-    await expect(hint).toContainText("Ctrl+A");
-    await expect(hint).toContainText("انتخاب محتوای سلول");
-    await expect(hint).toContainText("Tab / Shift+Tab");
-    await expect(hint).toContainText("حرکت عمودی؛ خروج در مرز");
-    await expect(hint).toContainText("حرکت افقی در مرز متن");
-    await expect(hint).toContainText("Ctrl+Enter");
-    await expect(hint).not.toContainText("خط جدید در همین بلاک");
-    const relativeOrder = await page.evaluate(() => {
-      const table = document.querySelector(".cm-rich-table");
-      const hint = document.querySelector(".cm-contextual-shortcut-hint");
-      if (!table || !hint) return null;
-      const tableBounds = table.getBoundingClientRect();
-      const hintBounds = hint.getBoundingClientRect();
-      return {
-        tableBottom: Math.round(tableBounds.bottom),
-        hintTop: Math.round(hintBounds.top),
-      };
-    });
-    expect(relativeOrder).not.toBeNull();
-    expect(relativeOrder?.hintTop ?? 0).toBeGreaterThanOrEqual(
-      (relativeOrder?.tableBottom ?? 0) - 1,
-    );
-    await page.screenshot({
-      path: ".artifacts/contextual-table-shortcuts.png",
-      fullPage: true,
-    });
+    await expect(cell).toHaveAttribute("aria-keyshortcuts", /Control\+A/);
+    await cell.press("Control+a");
+    expect(await cell.evaluate((input: HTMLTextAreaElement) =>
+      input.selectionStart === 0 && input.selectionEnd === input.value.length,
+    )).toBe(true);
+    await cell.press("Tab");
+    await expect(cells.nth(1)).toBeFocused();
+    await cells.nth(1).press("Shift+Tab");
+    await expect(cell).toBeFocused();
+    await expect(page.locator(".cm-contextual-shortcut-hint")).toHaveCount(0);
   });
 
-  test("updates the shortcut hint for empty and list editing contexts", async ({
-    page,
-  }) => {
+  test("empty and list lines keep a continuous editor without shortcut cards", async ({ page }) => {
     const editor = await openFixture(page, "");
-    const hint = page.getByRole("note", {
-      name: "میان‌برهای بلاک فعال",
-    });
-
-    await expect(hint).toContainText("Ctrl+Enter");
-    await expect(hint).toContainText("فهرست بلاک‌ها");
-    await expect(hint).toContainText("/");
-
+    await expect(page.locator(".cm-contextual-shortcut-hint")).toHaveCount(0);
     await page.getByRole("button", { name: "متن خام", exact: true }).click();
     await editor.fill("- مورد نخست\n- مورد دوم");
     await editor.focus();
     await page.keyboard.press("Control+Home");
     await page.getByRole("button", { name: "ویرایش روان", exact: true }).click();
-
-    await expect(hint).toContainText("آیتم هم‌سطح");
-    await expect(hint).toContainText("خط جدید در آیتم");
-    await expect(hint).toContainText("تورفتگی / بیرون‌رفتگی");
-    await expect(hint).not.toContainText("فهرست بلاک‌ها");
+    await expect(editor).toContainText("مورد نخست");
+    await expect(editor).toContainText("مورد دوم");
+    await expect(page.locator(".cm-contextual-shortcut-hint")).toHaveCount(0);
   });
 
   test("ArrowDown leaves the final table row and activates an adjacent multiline quote", async ({
@@ -463,8 +425,7 @@ test.describe("بلوک‌های غنی در ویرایش روان", () => {
     await expect(
       page.locator(".cm-line.cm-activeLine.cm-live-syntax-is-visible"),
     ).toContainText("سلام");
-    await expect(page.getByRole("note", { name: "میان‌برهای بلاک فعال" }))
-      .toContainText("خط جدید در همین بلاک");
+    await expect(page.locator(".cm-contextual-shortcut-hint")).toHaveCount(0);
 
     const firstHeaderCell = table.locator(
       'textarea[data-table-row="-1"][data-table-column="0"]',
@@ -506,7 +467,6 @@ test.describe("بلوک‌های غنی در ویرایش روان", () => {
     const rowThree = table.locator(
       'textarea[data-table-row="2"][data-table-column="0"]',
     );
-    const hint = page.getByRole("note", { name: "میان‌برهای بلاک فعال" });
 
     await editor.focus();
     await page.keyboard.press("Control+Home");
@@ -521,18 +481,8 @@ test.describe("بلوک‌های غنی در ویرایش روان", () => {
     await expect(
       header.locator("xpath=..").locator(".cm-rich-table-cell-preview"),
     ).toHaveText("ستون 1");
-    await expect(hint).toBeVisible();
-    await expect(hint).toContainText("حرکت عمودی؛ خروج در مرز");
-    const hintBounds = await hint.boundingBox();
-    const tableBounds = await table.boundingBox();
-    expect(hintBounds).not.toBeNull();
-    expect(tableBounds).not.toBeNull();
-    expect(hintBounds?.y ?? 0).toBeGreaterThanOrEqual(
-      (tableBounds?.y ?? 0) + (tableBounds?.height ?? 0) - 1,
-    );
-    expect((hintBounds?.y ?? 0) + (hintBounds?.height ?? 0)).toBeLessThanOrEqual(
-      page.viewportSize()?.height ?? 914,
-    );
+    await expect(page.locator(".cm-contextual-shortcut-hint")).toHaveCount(0);
+    await expect(header).toBeInViewport();
     await page.screenshot({
       path: ".artifacts/table-vertical-entry.png",
       fullPage: true,

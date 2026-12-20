@@ -35,9 +35,9 @@ async function openFormulaStudio(
   const editor = page.locator("#markdown-editor .cm-content");
   await editor.focus();
   await page.keyboard.type("/");
-  const menu = page.getByRole("menu", { name: "نوع بلوک" });
+  const menu = page.getByRole("menu", { name: "درج با /" });
   await expect(menu).toBeVisible();
-  await menu.getByRole("menuitemradio", { name: "فرمول" }).click();
+  await menu.getByRole("menuitem", { name: "فرمول" }).click();
   const studio = page.getByRole("dialog", { name: "استودیو فرمول", exact: true });
   await expect(studio).toBeVisible();
   return { studio, editor };
