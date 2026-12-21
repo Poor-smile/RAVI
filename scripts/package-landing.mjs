@@ -1,55 +1,36 @@
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const projectRoot = join(fileURLToPath(new URL("..", import.meta.url)));
-const sourceRoot = join(projectRoot, "landing");
-const outputRoot = join(projectRoot, ".deploy-raavi-publish");
-
-const [html, css, javascript, markdown] = await Promise.all([
-  readFile(join(sourceRoot, "index.html"), "utf8"),
-  readFile(join(sourceRoot, "style.css"), "utf8"),
-  readFile(join(sourceRoot, "app.js"), "utf8"),
-  readFile(join(sourceRoot, "landing.md"), "utf8"),
+const root = fileURLToPath(new URL("../", import.meta.url));
+const source = join(root, "landing");
+const output = join(root, "release", "landing");
+const read = (file) => readFile(join(source, file), "utf8");
+const markedRoot = join(root, "node_modules/marked");
+const [html, css, js, markdownIcon, lexer, license, reader] = await Promise.all([
+  read("index.html"), read("style.css"), read("app.js"), readFile(join(source, "assets/raavi-markdown-transparent-128.png")),
+  readFile(join(markedRoot, "lib/marked.umd.js"), "utf8"),
+  readFile(join(markedRoot, "LICENSE.md"), "utf8"), read("reader.js"),
 ]);
+const scripts = [js, "/*!\n" + license + "\n*/\n" + lexer.replace(/^\/\/# sourceMappingURL=.*$/gm, ""), reader];
 
-const embeddedMarkdown = JSON.stringify(markdown).replaceAll(
-  "</script",
-  "<\\/script",
-);
-const embeddedJavascript = javascript.replaceAll("</script", "<\\/script");
+// The page embeds code and the Markdown icon. Publish showcase assets before the HTML.
+const page = html
+  .replace('<link rel="stylesheet" href="./style.css">', () => "<style>\n" + css + "\n</style>")
+  .replaceAll("./assets/raavi-markdown-transparent-128.png", "data:image/png;base64," + markdownIcon.toString("base64"))
+  .replace(/<script defer src="[^"]+"><\/script>/g, "")
+  .replace("</body>", () => scripts.map(code => "<script>\n" + code.replaceAll("</script", "<\\/script") + "\n</script>").join("\n") + "\n</body>");
+if (!page.includes("<style>") || !page.includes("<script>") || !page.includes("data:image/png;base64,")) {
+  throw new Error("Landing source changed. Check embedding before publishing.");
+}
 
-const bundledHtml = html
-  .replace(
-    /\s*<link rel="stylesheet" href="\.\/style\.css\?v=[^"]+" \/>/,
-    `\n    <style>\n${css}\n    </style>`,
-  )
-  .replace(
-    /\s*<script src="\.\/app\.js\?v=[^"]+" defer><\/script>/,
-    "",
-  )
-  .replace(
-    '<script id="initial-markdown" type="application/json">null</script>',
-    `<script id="initial-markdown" type="application/json">${embeddedMarkdown}</script>`,
-  )
-  .replace(
-    "  </body>",
-    `    <script>\n      document.addEventListener("DOMContentLoaded", () => {\n${embeddedJavascript}\n      });\n    </script>\n  </body>`,
-  );
-
-await rm(outputRoot, { recursive: true, force: true });
-await mkdir(outputRoot, { recursive: true });
-await cp(join(sourceRoot, "assets"), join(outputRoot, "assets"), {
-  recursive: true,
-});
-await Promise.all([
-  writeFile(join(outputRoot, "index.html"), bundledHtml, "utf8"),
-  cp(join(sourceRoot, "style.css"), join(outputRoot, "style.css")),
-  cp(join(sourceRoot, "app.js"), join(outputRoot, "app.js")),
-  cp(join(sourceRoot, "landing.md"), join(outputRoot, "landing.md")),
-  cp(join(sourceRoot, "README.md"), join(outputRoot, "README.md")),
-  cp(join(sourceRoot, ".htaccess"), join(outputRoot, ".htaccess")),
-  cp(join(projectRoot, "CHANGELOG.md"), join(outputRoot, "CHANGELOG.md")),
-]);
-
-console.log("Packaged optimized landing page in .deploy-raavi-publish");
+await mkdir(output, { recursive: true });
+const assets = [
+  "assets/fonts", "assets/raavi-logo-transparent-128.png",
+  "assets/showcase",
+  "privacy", "terms", ".htaccess"
+];
+await Promise.all(assets.map((file) => cp(join(source,file), join(output,file), {recursive:true})));
+await cp(join(source, "CHANGELOG.md"), join(output, "CHANGELOG.md"));
+await writeFile(join(output, "index.html"), page);
+console.log("Built", join(output, "index.html"));

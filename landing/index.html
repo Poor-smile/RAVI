@@ -1,244 +1,267 @@
-<!--
-THESIS: تمام سایت یک سطح زنده است؛ راوی به‌جای توضیح‌دادن قابلیت‌ها، آن‌ها را از دل لوگو روی آب رها می‌کند.
-OWN-WORLD: موج‌های برند راوی، شیشهٔ مایع، پنجرهٔ دقیق ویندوز و تایپوگرافی فارسی ایران‌سنس.
-STORY: معرفی را می‌خوانید، پنجره را جمع می‌کنید، با لوگو بازی می‌کنید و هر قابلیت را در نمای واقعی محصول می‌بینید.
-FIRST VIEWPORT: لوگوی بزرگ در چپ، پنجرهٔ معرفی در راست و پس‌زمینهٔ WebGL در تمام قاب؛ CTA داخل همان پنجره است.
-FORM: صحنهٔ تعاملی تک‌صفحه‌ای با پنجرهٔ جمع‌شونده، فیزیک شناور و جزئیات مبتنی بر دارایی واقعی محصول.
--->
 <!doctype html>
 <html lang="fa" dir="rtl">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="راوی ۲.۴.۱۲؛ فضای شخصی نوشتن و مطالعه برای فارسی در Windows، macOS و وب، با ChatGPT، نمودار، فرمول، خروجی Word و PDF و پشتیبان‌گیری انتخابی." />
-    <meta name="theme-color" content="#dbe7ff" />
-    <meta name="color-scheme" content="light dark" />
-    <title>راوی ۲.۴.۱۲؛ فضای شخصی نوشتن و مطالعه برای فارسی</title>
-    <link rel="preload" href="./assets/fonts/IRANSansX-Regular.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="./assets/fonts/IRANSansX-Bold.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="./style.css?v=2.4.12-20261220" />
-    <script src="./app.js?v=2.4.12-20261220" defer></script>
-  </head>
-  <body>
-    <a class="skip-link" href="#info-window">رفتن به معرفی راوی</a>
-
-    <main class="experience" id="top" data-experience>
-      <canvas class="ocean-canvas" id="raavi-ocean" aria-hidden="true"></canvas>
-      <div class="light-wash" aria-hidden="true"></div>
-      <div class="dark-wash" aria-hidden="true"></div>
-      <div class="feature-arena" data-feature-arena aria-live="polite"></div>
-
-      <section class="logo-stage" data-logo-stage aria-label="آیکن تعاملی راوی">
-        <button
-          class="raavi-logo"
-          type="button"
-          data-raavi-logo
-          aria-label="برای جمع‌کردن معرفی و ورود به فضای قابلیت‌های راوی کلیک کنید"
-        >
-          <span class="raavi-logo__shadow" aria-hidden="true"></span>
-          <span class="raavi-logo__surface" aria-hidden="true">
-            <svg class="raavi-logo__svg" viewBox="0 0 1024 1024" role="presentation">
-              <defs>
-                <linearGradient id="line-glass" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stop-color="#dff6ff" stop-opacity="0.56" />
-                  <stop offset="0.52" stop-color="#d6e5ff" stop-opacity="0.18" />
-                  <stop offset="1" stop-color="#f5ddff" stop-opacity="0.42" />
-                </linearGradient>
-                <linearGradient id="glyph-glass" x1="0.15" y1="0" x2="0.85" y2="1">
-                  <stop offset="0" stop-color="#d8f4ff" stop-opacity="0.6" />
-                  <stop offset="0.48" stop-color="#bfd9ff" stop-opacity="0.16" />
-                  <stop offset="1" stop-color="#ead7ff" stop-opacity="0.42" />
-                </linearGradient>
-                <filter id="glass-shadow" x="-35%" y="-35%" width="170%" height="180%">
-                  <feDropShadow dx="0" dy="14" stdDeviation="12" flood-color="#173b8d" flood-opacity="0.23" />
-                </filter>
-              </defs>
-              <g class="raavi-logo__lines">
-                <rect x="144" y="233" width="736" height="36" rx="18" />
-                <rect x="144" y="403" width="736" height="36" rx="18" />
-                <rect x="144" y="573" width="736" height="36" rx="18" />
-                <rect x="144" y="743" width="736" height="36" rx="18" />
-              </g>
-              <path
-                class="raavi-logo__glyph"
-                d="M305 663.473C347.272 644.552 386.073 623.74 421.405 601.035C457.367 578.961 485.759 558.148 506.579 538.597C528.03 519.046 538.756 503.594 538.756 492.241C538.756 478.997 533.078 451.247 521.721 408.99C510.365 366.734 496.484 319.433 480.08 267.086L607.842 216C623.615 259.517 635.918 305.873 644.751 355.067C653.584 403.63 658 449.354 658 492.241C658 536.389 646.643 578.015 623.93 617.117C601.217 656.851 569.04 692.8 527.399 724.965C485.759 757.761 436.547 786.772 379.764 812L305 663.473Z"
-              />
-            </svg>
-          </span>
-        </button>
-        <p class="logo-prompt" data-logo-prompt>
-          <span aria-hidden="true">＋</span>
-          روی من کلیک کنید
-          <small>هر کلیک، یک قابلیت را روی آب رها می‌کند.</small>
-        </p>
-      </section>
-
-      <div class="app-card-fan" data-card-fan aria-label="تصاویر واقعی راوی؛ برای بازکردن گالری یکی را انتخاب کنید">
-        <button class="gallery-card gallery-card--writing" type="button" data-gallery-card="0" aria-label="بازکردن گالری تصاویر راوی">
-          <img src="./assets/screens/gallery-01-writing-light.png?v=2.4.12-20261220" alt="" decoding="async" />
-        </button>
-        <button class="gallery-card gallery-card--ai" type="button" data-gallery-card="1" aria-label="بازکردن گالری تصاویر راوی">
-          <img src="./assets/screens/gallery-02-writing-dark.png?v=2.4.12-20261220" alt="" decoding="async" />
-        </button>
-        <button class="gallery-card gallery-card--diagram" type="button" data-gallery-card="2" aria-label="بازکردن گالری تصاویر راوی">
-          <img src="./assets/screens/gallery-03-ai-table.png?v=2.4.12-20261220" alt="" decoding="async" />
-        </button>
-        <button class="gallery-card gallery-card--reading" type="button" data-gallery-card="3" aria-label="بازکردن گالری تصاویر راوی">
-          <img src="./assets/screens/gallery-04-reading-report.png?v=2.4.12-20261220" alt="" decoding="async" />
-        </button>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>راوی | ویرایشگر رایگان مارک‌داون فارسی برای وب، ویندوز و مک</title>
+  <meta name="description" content="راوی را برای نوشتن و مطالعهٔ فارسی در وب باز کنید. ویرایش فارسی، نیم‌فاصله و پیشنهادهای راوی هوشمند را امتحان کنید و نسخهٔ ویندوز یا مک را بگیرید.">
+  <link rel="canonical" href="https://ravi.poorsmile.ir/">
+  <meta name="theme-color" content="#fcfdf9">
+  <script>
+    try {
+      const saved = localStorage.getItem("raavi-landing-theme");
+      if (saved === "dark" || (!saved && matchMedia("(prefers-color-scheme: dark)").matches))
+        document.documentElement.dataset.theme = "dark";
+    } catch {}
+  </script>
+  <meta property="og:title" content="راوی | نوشتن فارسی و بازبینی با راوی هوشمند">
+  <meta property="og:description" content="ویرایشگر رایگان فارسی برای خواندن، نوشتن و گرفتن خروجی Word و PDF">
+  <meta property="og:image" content="https://ravi.poorsmile.ir/assets/showcase/raavi-mac.webp">
+  <link rel="icon" href="./assets/raavi-logo-transparent-128.png">
+  <link rel="preload" href="./assets/fonts/IRANSansX-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/fonts/IRANSansX-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./app.js"></script>
+  <script defer src="../node_modules/marked/lib/marked.umd.js"></script>
+  <script defer src="./reader.js"></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main">رفتن به محتوای اصلی</a>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" class="symbols">
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+    <symbol id="raavi-letter" viewBox="305 216 353 596">
+      <path d="M305 663.473C347.272 644.552 386.073 623.74 421.405 601.035C457.367 578.961 485.759 558.148 506.579 538.597C528.03 519.046 538.756 503.594 538.756 492.241C538.756 478.997 533.078 451.247 521.721 408.99C510.365 366.734 496.484 319.433 480.08 267.086L607.842 216C623.615 259.517 635.918 305.873 644.751 355.067C653.584 403.63 658 449.354 658 492.241C658 536.389 646.643 578.015 623.93 617.117C601.217 656.851 569.04 692.8 527.399 724.965C485.759 757.761 436.547 786.772 379.764 812L305 663.473Z"/>
+    </symbol>
+    <symbol id="raavi-dark" viewBox="64 64 896 896">
+      <use href="#raavi-letter" x="305" y="216" width="353" height="596" fill="#fff" opacity=".96"/>
+      <path d="M162 269h700M162 439h700M162 609h700M162 779h700" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="36" stroke-linecap="round"/>
+    </symbol>
+    <linearGradient id="brand-line"><stop stop-color="#61c8e7"/><stop offset=".33" stop-color="#5167da"/><stop offset=".67" stop-color="#d55bea"/><stop offset="1" stop-color="#ff9b78"/></linearGradient>
+    <symbol id="i-windows" viewBox="0 0 24 24"><path fill="currentColor" d="M2 2h9.3v9.3H2zm10.7 0H22v9.3h-9.3zM2 12.7h9.3V22H2zm10.7 0H22V22h-9.3z"/></symbol>
+    <symbol id="i-mac" viewBox="0 0 24 24"><path fill="currentColor" d="M16.8 1.1c.1 1.3-.5 2.7-1.3 3.6-.9 1-2.1 1.6-3.4 1.5-.1-1.3.5-2.6 1.3-3.5.8-.9 2.2-1.6 3.4-1.6ZM21 17.1c-.4 1.2-1 2.3-1.7 3.3-1 1.5-2 2.6-3.5 2.6-1.3 0-2.1-.9-3.8-.9-1.6 0-2.5.9-3.7.9-1.5 0-2.6-1.4-3.6-2.8-2.1-3.1-3.6-8.6-1.5-11.6C4.3 7 6 6.1 7.8 6.1c1.4 0 2.9 1 4.1 1 1.1 0 2.8-1.2 4.7-1.1 1.8.1 3.2.9 4.2 2.2-3.8 2.3-3.3 7.2.2 8.9Z"/></symbol>
+    <symbol id="i-web" viewBox="0 0 24 24"><path d="M7 17 18 6M6 6h12v12"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21 3.8 13C-2 6.5 6-1 12 6 18-1 26 6.5 20.2 13Z"/></symbol>
+    <symbol id="i-split" viewBox="0 0 24 24"><path d="M4 4h16q1 0 1 1v14q0 1-1 1H4q-1 0-1-1V5q0-1 1-1M12 4v16"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6q-4-3-10-1v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 16 16 4q2-2 4 0t0 4L8 20l-5 1ZM14 6l4 4"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.7 14.5A9 9 0 0 1 9.5 3.3a9 9 0 1 0 11.2 11.2Z"/></symbol>
+    <symbol id="i-zoom" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M5 4a2 2 0 0 1 2-2h7l5 5v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2ZM13 2v6h6M9 12h6m-6 4h4"/></symbol>
+    <symbol id="i-stars" viewBox="0 0 24 24"><path d="M10 4c1.4 6.5 2 7.3 8 9-6 1.4-6.6 2.4-8 9-1.6-6.6-2-7.6-8-9 6-1.7 6.5-2.5 8-9ZM19 2v6m-3-3h6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="i-desktop" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10M2 7h20m-6 0v10"/></symbol>
+    <symbol id="i-proof" viewBox="0 0 24 24"><path d="M4 5h16M4 11h11M4 17h4m4 0 3 3 6-7"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-6 4V5a2 2 0 0 1 2-2ZM7 8h10M7 13h6"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16M8 16v-6m5 6V4m5 12V8"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1m-7 8v4m-4 0h8"/></symbol>
+    <symbol id="i-backup" viewBox="0 0 24 24"><path d="M6 17a5 5 0 0 1-.7-9.9 7 7 0 0 1 13.3 1.1A4.5 4.5 0 0 1 18 17m-6 4V10m-4 4 4-4 4 4"/></symbol>
+    <symbol id="i-print" viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 17H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6zM6 11h1"/></symbol>
+  </svg>
+  <header class="wrap">
+    <a class="brand" href="#top"><img width="40" height="40" src="./assets/raavi-logo-transparent-128.png" alt=""><svg class="dark-mark" width="40" height="40" aria-hidden="true"><use href="#raavi-dark"/></svg>راوی</a>
+    <nav id="nav" aria-label="منوی اصلی">
+      <a href="#demo">آزمایش راوی</a><a href="#features">امکانات</a><a href="#download">دانلود</a><a href="#faq">پرسش‌های رایج</a>
+    </nav>
+    <div class="header-tools">
+      <button id="scheme" class="tool" aria-label="حالت تیرهٔ سایت" aria-pressed="false" hidden><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+      <a class="support" href="https://daramet.com/poorsmile"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg>حمایت از راوی</a>
+    </div>
+    <button class="menu tool" aria-label="منو" aria-expanded="false" aria-controls="nav"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+  </header>
+  <main id="main">
+    <section class="intro" aria-labelledby="headline">
+      <div class="identity" aria-hidden="true">
+        <svg class="letter"><use href="#raavi-letter"/></svg>
+        <div class="rules"><i></i><i></i><i></i><i></i></div>
       </div>
-
-      <article class="info-window" id="info-window" data-info-window>
-        <header class="window-bar">
-          <div class="window-identity">
-            <span class="window-app-mark window-app-mark--real" aria-hidden="true"><img src="./assets/raavi-logo-transparent-128.png?v=2.4.12-20261220" alt="" /></span>
-            <span><strong>راوی ۲.۴.۱۲</strong></span>
-            <button
-              class="theme-switch"
-              type="button"
-              role="switch"
-              aria-checked="false"
-              aria-label="فعال‌کردن حالت تاریک"
-              data-theme-switch
-            >
-              <span class="theme-switch__icon" aria-hidden="true">☼</span>
-              <span class="theme-switch__track" aria-hidden="true"><span></span></span>
-            </button>
-          </div>
-          <button class="window-minimize" type="button" data-minimize aria-label="جمع‌کردن پنجرهٔ معرفی" aria-controls="info-window" aria-expanded="true">
-            <span aria-hidden="true"></span>
-          </button>
-        </header>
-
-        <div class="window-body">
-          <p class="version-label">راوی ۲.۴.۱۲ برای Windows و macOS منتشر شد</p>
-          <h1><span>هر فکر،</span> یک جای آرام برای شکل‌گرفتن.</h1>
-          <p class="window-lead">راوی فضای شخصی نوشتن و مطالعه برای فارسی است. در مخزن خودتان بنویسید، با ChatGPT بازبینی کنید، نمودار و فرمول بسازید و خروجی Word یا PDF بگیرید.</p>
-          <div class="window-actions">
-            <a class="action action-primary" href="https://raviweb.poorsmile.ir/" target="_blank" rel="noopener noreferrer">باز کردن نسخهٔ وب <span aria-hidden="true">↗</span></a>
-            <button class="action action-secondary" type="button" data-download-open>دریافت راوی</button>
-            <button class="action action-secondary action-gallery" type="button" data-gallery-launch>تصاویر راوی</button>
-          </div>
-          <ul class="window-trust" aria-label="ویژگی‌های کلیدی راوی">
-            <li><span aria-hidden="true">✓</span> بازبینی، اصلاح و ترجمهٔ هوشمند</li>
-            <li><span aria-hidden="true">✓</span> فرمول، نمودار و خروجی Word و PDF</li>
-            <li><span aria-hidden="true">✓</span> ویندوز، مک و وب؛ رایگان</li>
-          </ul>
-          <footer class="window-legal">
-            <a href="./privacy/" lang="en" dir="ltr">Privacy Policy</a>
-            <span aria-hidden="true">·</span>
-            <a href="./terms/" lang="en" dir="ltr">Terms of Use</a>
-          </footer>
+      <div class="wrap">
+        <h1 id="headline">مارک‌داون فارسی بخوانید و بنویسید<br> و با <span>راوی هوشمند<svg viewBox="0 0 256 15" aria-hidden="true"><path fill="url(#brand-line)" d="M2 11Q110-9 249 8Q262 12 249 13Q144 3 6 14Q-2 15 2 11Z"/></svg></span> بازبینی کنید</h1>
+        <p><span id="lead" hidden>با راوی لایت در مرورگر گوشی رایگان و بدون نصب بخوانید و بنویسید.</span>
+          <small>راوی هوشمند فقط روی رایانه با کدکس و حساب <bdi dir="ltr">ChatGPT</bdi> فعال می‌شود. <a href="#connect" id="guide">راهنمای اتصال</a></small>
+        </p>
+        <div class="actions">
+          <a class="button secondary" href="#download"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>دانلود برای رایانه</a>
+          <a class="button primary" href="https://raviweb.poorsmile.ir/"><span>باز کردن در وب</span><svg class="icon" aria-hidden="true"><use href="#i-web"/></svg></a>
         </div>
-
-        <div class="window-dock" aria-hidden="true">
-          <button class="dock-restore" type="button" data-restore>
-            <span class="dock-mark dock-mark--real" aria-hidden="true"><img src="./assets/raavi-logo-transparent-128.png?v=2.4.12-20261220" alt="" /></span>
-            <span class="dock-copy"><strong>راوی ۲.۴.۱۲</strong><small>نوشتن و مطالعه برای فارسی</small></span>
-          </button>
-          <button class="dock-download" type="button" data-download-open>دریافت راوی</button>
+        <button class="open-md" hidden><img src="./assets/raavi-markdown-transparent-128.png" width="24" height="24" alt="">خواندن فایل <bdi dir="ltr">.md</bdi> از دستگاه</button>
+        <input id="local-md" type="file" accept=".md,.markdown,.mdown,.mkd,text/markdown" hidden>
+      </div>
+    </section>
+    <section class="demo wrap" id="demo" aria-label="نمونهٔ تعاملی راوی">
+      <div class="showcase">
+        <div class="showbar">
+          <span class="sample-file"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>سفر به رشت</span>
+          <div class="views" role="group" aria-label="انتخاب نمونه">
+            <button type="button" data-tab="smart" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-stars"/></svg>راوی هوشمند</button>
+            <button type="button" data-tab="persian" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg>ویرایش فارسی</button>
+            <button type="button" data-tab="reader" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>مطالعه</button>
+          </div>
+          <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
         </div>
-      </article>
-
-      <dialog class="gallery-sandbox" data-gallery-dialog aria-labelledby="gallery-title">
-        <div class="gallery-shell">
-          <header class="gallery-bar">
-            <div>
-              <span>تصاویر واقعی راوی</span>
-              <h2 id="gallery-title" data-gallery-title>نوشتن در راوی</h2>
+        <div class="spread" data-scene="smart">
+          <div class="story">
+            <div class="story-heading"><h2>یک صبح بارانی در رشت</h2><button id="write" aria-expanded="false" aria-controls="playground">ویرایش متن <svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></button></div>
+            <p>ساعت هشت به میدان شهرداری رسیدیم. <mark id="phrase">با توجه به اینکه باران می‌بارید، تصمیم گرفتیم به بازار برویم.</mark></p>
+            <p>بوی نان تازه می‌آمد. صدای ساعت میدان را شنیدیم.</p>
+          </div>
+          <div class="margin">
+            <div class="caption"><svg class="icon" aria-hidden="true"><use href="#i-stars"/></svg><strong id="topic">راوی هوشمند</strong><small>نمونهٔ آماده</small></div>
+            <div aria-live="polite" aria-atomic="true" id="suggestion">
+              <p class="prompt">این جمله را ساده‌تر کن.</p>
+              <p class="answer">چون باران می‌بارید، تصمیم گرفتیم به بازار برویم.</p>
             </div>
-            <button class="dialog-close" type="button" data-gallery-close aria-label="بستن گالری">×</button>
-          </header>
-          <div class="gallery-stage">
-            <button class="gallery-arrow gallery-arrow--previous" type="button" data-gallery-previous aria-label="تصویر قبلی">‹</button>
-            <figure class="gallery-frame">
-              <img data-gallery-image src="./assets/screens/gallery-01-writing-light.png?v=2.4.12-20261220" alt="نمای واقعی یک سند ذخیره‌شده در راوی با تیتر، فرمول و جدول در حالت روشن" />
-              <figcaption class="gallery-copy">
-                <strong data-gallery-caption>سند ذخیره‌شده · حالت روشن</strong>
-                <span data-gallery-description>یک سند ذخیره‌شده با تیتر، فرمول پیچیده و جدول در فضای روشن راوی.</span>
-              </figcaption>
-            </figure>
-            <button class="gallery-arrow gallery-arrow--next" type="button" data-gallery-next aria-label="تصویر بعدی">›</button>
+            <div class="decide"><button id="accept">اعمال پیشنهاد</button><button id="decline">رد کردن</button></div>
           </div>
-          <nav class="gallery-strip" aria-label="انتخاب تصویر گالری">
-            <button type="button" data-gallery-thumbnail="0" aria-label="سند ذخیره‌شده در حالت روشن"><img src="./assets/screens/gallery-01-writing-light.png?v=2.4.12-20261220" alt="" loading="lazy" /></button>
-            <button type="button" data-gallery-thumbnail="1" aria-label="سند ذخیره‌شده در حالت تاریک"><img src="./assets/screens/gallery-02-writing-dark.png?v=2.4.12-20261220" alt="" loading="lazy" /></button>
-            <button type="button" data-gallery-thumbnail="2" aria-label="تبدیل متن به جدول با راوی هوشمند"><img src="./assets/screens/gallery-03-ai-table.png?v=2.4.12-20261220" alt="" loading="lazy" /></button>
-            <button type="button" data-gallery-thumbnail="3" aria-label="گزارش مدیریتی در نمای مطالعه"><img src="./assets/screens/gallery-04-reading-report.png?v=2.4.12-20261220" alt="" loading="lazy" /></button>
-            <button type="button" data-gallery-thumbnail="4" aria-label="نمای دوبرگی کد و نوشتار"><img src="./assets/screens/gallery-05-split-view.png?v=2.4.12-20261220" alt="" loading="lazy" /></button>
-            <button type="button" data-gallery-thumbnail="5" aria-label="تنظیمات پشتیبان‌گیری"><img src="./assets/screens/gallery-06-backup-settings.png?v=2.4.12-20261220" alt="" loading="lazy" /></button>
-            <button type="button" data-gallery-thumbnail="6" aria-label="تبدیل صوت به نوشتار"><img src="./assets/screens/gallery-07-audio-transcription.png?v=2.4.12-20261220" alt="" loading="lazy" /></button>
-            <button type="button" data-gallery-thumbnail="7" aria-label="مرکز فرمان راوی"><img src="./assets/screens/gallery-08-command-center.png?v=2.4.12-20261220" alt="" loading="lazy" /></button>
-          </nav>
         </div>
-      </dialog>
-
-      <dialog class="download-dialog" data-download-dialog aria-labelledby="download-title">
-        <div class="download-shell">
-          <header class="dialog-bar">
-            <div><span class="dialog-kicker">نسخهٔ ۲.۴.۱۲</span><h2 id="download-title">راوی را کجا می‌خواهید؟</h2></div>
-            <button class="dialog-close" type="button" data-download-close aria-label="بستن انتخاب نسخه">×</button>
-          </header>
-          <div class="platform-grid" aria-label="نسخه‌های قابل دریافت راوی">
-            <a class="platform-card is-primary" href="https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-Setup-2.4.12-x64.exe">
-              <span class="platform-icon platform-windows" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-              <strong>Windows</strong><small>x64 · 122.4 MB</small>
-            </a>
-            <a class="platform-card" href="https://raviweb.poorsmile.ir/" target="_blank" rel="noopener noreferrer">
-              <span class="platform-icon platform-web" aria-hidden="true">◎</span>
-              <strong>نسخهٔ وب</strong><small>بدون نصب</small>
-            </a>
-            <a class="platform-card" href="https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-2.4.12-macOS-arm64-unsigned.dmg">
-              <span class="platform-icon platform-apple" aria-hidden="true">●</span>
-              <strong>Apple Silicon</strong><small>arm64 · 156.9 MB</small>
-            </a>
-            <a class="platform-card" href="https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-2.4.12-macOS-x64-unsigned.dmg">
-              <span class="platform-icon platform-intel" aria-hidden="true">intel</span>
-              <strong>macOS Intel</strong><small>x64 · 161.8 MB</small>
-            </a>
-            <span class="platform-card is-disabled" aria-disabled="true">
-              <span class="platform-icon platform-linux" aria-hidden="true">&gt;_</span>
-              <strong>Linux</strong><small>به‌زودی</small>
-            </span>
+        <div class="showfoot"><span id="explain">در این نمونه متنی به هوش مصنوعی فرستاده نمی‌شود.</span></div>
+      </div>
+      <div id="playground" hidden>
+      <div class="window" data-mode="split">
+        <div class="toolbar">
+          <span class="filename"><img width="40" height="40" src="./assets/raavi-logo-transparent-128.png" alt=""><bdi dir="rtl"><span class="sample-name">نمونهٔ </span>سفر به رشت</bdi></span>
+          <div class="modes" role="group" aria-label="نمای نمونه">
+            <button data-view="edit" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg>نوشتن</button>
+            <button data-view="split" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-split"/></svg>دوبرگی</button>
+            <button data-view="read" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>مطالعه</button>
           </div>
-          <p class="download-note">Windows بدون امضای Authenticode و macOS بدون Developer ID و notarization منتشر شده‌اند.</p>
-          <details class="release-download-details"><summary>جزئیات فایل‌ها، نسخه‌های ZIP و SHA-256</summary>
-            <ul><li><strong dir="ltr">Windows x64</strong><span dir="rtl">۱۲۲٬۴۱۹٬۲۹۳ بایت · <bdi>122.4 MB</bdi></span><code dir="ltr" aria-label="SHA-256 Windows x64">3dc942bc57c5313e796167a22125741f18933cb016dc2fdee25f8989fc664933</code><a href="https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-Setup-2.4.12-x64.exe.sha256">فایل SHA-256 ویندوز</a></li>
-<li><strong dir="ltr">macOS Apple Silicon · arm64</strong><span dir="rtl">۱۵۶٬۸۵۶٬۴۴۱ بایت · <bdi>156.9 MB</bdi></span><code dir="ltr" aria-label="SHA-256 macOS Apple Silicon · arm64">15f1a84333abcd30f5338d85ea43c756889a75418c60193ac3e163550fd6b8c1</code><a href="https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-2.4.12-macOS-arm64-unsigned.zip">دریافت ZIP جایگزین (156.0 MB)</a></li>
-<li><strong dir="ltr">macOS Intel · x64</strong><span dir="rtl">۱۶۱٬۷۶۹٬۸۲۸ بایت · <bdi>161.8 MB</bdi></span><code dir="ltr" aria-label="SHA-256 macOS Intel · x64">c73b95cffd8046179fe62d66088b3e49aa006f9dbc39ed4ee2937e1fc73668d4</code><a href="https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-2.4.12-macOS-x64-unsigned.zip">دریافت ZIP جایگزین (161.0 MB)</a></li></ul>
-            <p><a href="https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-2.4.12-macOS-SHA256SUMS.txt">فهرست SHA-256 بسته‌های مک</a> · <a href="https://github.com/Poor-smile/RAVI/releases/tag/v2.4.12">آرشیو GitHub و گزارش ساخت</a> · <a href="./CHANGELOG.md">تغییرات نسخه</a></p>
-            <p>در این نسخه جدول‌های بلند هنگام پیمایش ثابت می‌مانند. برای تغییر رنگ صفحه و متن، اندازهٔ متن و فاصلهٔ خطوط به تنظیمات ویرایش بروید. <a href="https://github.com/Poor-smile/RAVI/actions/runs/50617914965">گزارش ساخت مک</a></p>
+          <div class="tools">
+            <button class="tool" id="theme" aria-pressed="false" title="حالت تاریک نمونه" aria-label="حالت تاریک نمونه"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+            <button class="tool" id="reset" title="بازگرداندن متن نمونه" aria-label="بازگرداندن متن نمونه" disabled><svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg></button>
+            <button class="tool" id="save" title="دانلود متن به‌صورت فایل مارک‌داون" aria-label="ذخیرهٔ فایل مارک‌داون"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>ذخیرهٔ فایل</span></button>
+          </div>
+        </div>
+        <div class="notice" role="status" aria-live="polite">
+          <span id="status"></span>
+          <button type="button" id="confirm-save" hidden>فایل را دریافت کردم</button>
+          <a href="https://raviweb.poorsmile.ir/" target="_blank" rel="noopener" hidden>باز کردن راوی در برگهٔ جدید</a>
+        </div>
+        <div class="pages">
+          <div class="source">
+            <label for="draft">اینجا بنویسید</label>
+            <textarea spellcheck="false" id="draft" aria-describedby="hint status" dir="rtl"># دو روز در رشت
+Rasht · Friday, 9 AM
+قرارمان جلوی **بازار رشت** است.
+
+## قبل از حرکت
+- نقشه را ذخیره کنم
+- چتر بردارم</textarea>
+          </div>
+          <div class="paper">
+            <span class="preview-label">پیش‌نمایش</span>
+            <button type="button" class="try-edit">برای ویرایش، «نوشتن» را بزنید.</button>
+            <article id="result" tabindex="0" aria-label="پیش‌نمایش نوشته">
+              <h2>دو روز در رشت</h2><p dir="ltr">Rasht · Friday, 9 AM</p>
+              <p>قرارمان جلوی <strong>بازار رشت</strong> است.</p>
+              <h3>قبل از حرکت</h3><ul><li>نقشه را ذخیره کنم</li><li>چتر بردارم</li></ul>
+            </article>
+          </div>
+        </div>
+        <div class="bar"><span id="hint">متن نمونه را تغییر دهید و نتیجه را ببینید.</span><span id="count"></span></div>
+      </div>
+      </div>
+      <noscript>برای امتحان کردن نمونه، جاوااسکریپت مرورگر را فعال کنید.</noscript>
+    </section>
+    <section id="features" class="wrap block features" aria-labelledby="gallery-title">
+      <div class="gallery-menu">
+        <h2 id="gallery-title">امکانات راوی</h2>
+        <div class="topics" role="group" aria-label="انتخاب تصویر">
+          <a href="./assets/showcase/raavi-mac-full.webp" data-preview="./assets/showcase/raavi-mac.webp" data-alt="جملهٔ انتخاب‌شده دربارهٔ توان پنل خورشیدی، فرمول، نمودار و پیشنهاد راوی هوشمند در نوار سمت راست" data-copy="در این نمونه از راوی مک ۲.۴.۱۳، جمله‌ای از گزارش را انتخاب کرده‌ایم. پیشنهاد راوی هوشمند را کنار متن اصلی ببینید و با آن مقایسه کنید." aria-current="true"><svg class="icon" aria-hidden="true"><use href="#i-desktop"/></svg>محیط نرم‌افزار</a>
+          <a href="./assets/showcase/rasht-01.webp" data-alt="فهرست مطالب سفرنامهٔ رشت در کنار بخش صبح در میدان شهرداری" data-copy="فایل ‎.md را باز کنید و از فهرست مطالب مستقیم به بخش دلخواه بروید. دفعهٔ بعد از همان‌جا به خواندن ادامه دهید."><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>خواندن مارک‌داون</a>
+          <a href="./assets/showcase/rasht-02.webp" data-alt="عبارت «بازار بزرگ رشت» و نوار ابزار ویرایش در حالت تیره" data-copy="متن را انتخاب کنید تا ابزارهای ویرایش کنار آن ظاهر شوند. راوی جهت هر بند فارسی و انگلیسی را خودش تشخیص می‌دهد."><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg>نوشتن</a>
+          <a href="./assets/showcase/rasht-03.webp" data-alt="مقایسهٔ «می روم» و «می‌روم» پیش و پس از اصلاح نیم‌فاصله" data-copy="«می روم» را به «می‌روم» تبدیل کنید. نیم‌فاصله‌ها، فاصله‌های اضافه و «ی» و «ک» عربی را یک‌جا اصلاح کنید."><svg class="icon" aria-hidden="true"><use href="#i-proof"/></svg>اصلاح فارسی</a>
+          <a href="./assets/showcase/rasht-04.webp" data-alt="نتایج جست‌وجوی کلوچه در متن سفرنامه و یادداشت‌های خرید" data-copy="«کلوچه» را در کتابخانه جست‌وجو کنید. حتی اگر آن را با «ك» عربی نوشته باشید، راوی پیدایش می‌کند."><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>جست‌وجو</a>
+          <a href="./assets/showcase/rasht-05.webp" data-alt="یادداشت کنار جملهٔ برجستهٔ «بازار با بوی نان بیدار می‌شود.»" data-copy="جمله‌ای را که می‌خواهید دوباره بخوانید برجسته کنید و نظرتان را همان‌جا بنویسید."><svg class="icon" aria-hidden="true"><use href="#i-note"/></svg>حاشیه‌نویسی</a>
+          <a href="./assets/showcase/rasht-06.webp" data-alt="نمونهٔ ساده‌نویسی یک جمله با امکان جایگزینی در سند یا رد پیشنهاد" data-copy="از میان ۴۷ فرمان آماده انتخاب کنید یا درخواستتان را بنویسید. متن و پیشنهاد راوی را مقایسه کنید و تغییر را بپذیرید یا رد کنید."><svg class="icon" aria-hidden="true"><use href="#i-stars"/></svg>راوی هوشمند</a>
+          <a href="./assets/showcase/rasht-07.webp" data-alt="جدول مسافت پیاده‌روی در رشت و نمودار سهم سه روز از مسیر" data-copy="مسافت هر روز را در جدول سفر بنویسید. با یک نمودار دایره‌ای سهم هر روز از کل مسیر را نشان دهید."><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg>جدول و نمودار</a>
+          <a href="./assets/showcase/rasht-08.webp" data-alt="پیش‌نمایش رونویسی گفت‌وگو با نانوا و دکمهٔ پخش بخش نامطمئن" data-copy="صدای ضبط‌شده را روی رایانه به متن تبدیل کنید. بخش‌هایی را که نیاز به بررسی دارند دوباره بشنوید."><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg>صوت به متن</a>
+          <a href="./assets/showcase/rasht-09.webp" data-alt="تاریخچهٔ نسخه‌های محلی و انتخاب Google Drive یا Proton Drive برای پشتیبان‌گیری" data-copy="نسخه‌های قبلی نوشته را روی دستگاه بازگردانید. برای پشتیبان‌گیری ابری یکی از دو سرویس گوگل درایو یا پروتون درایو را انتخاب کنید."><svg class="icon" aria-hidden="true"><use href="#i-backup"/></svg>پشتیبان‌گیری</a>
+          <a href="./assets/showcase/rasht-10.webp" data-alt="پیش‌نمایش سفرنامه برای چاپ، گزینه‌های Word و PDF و نمای راوی لایت روی گوشی" data-copy="برای ویرایش بعدی فایل Word بگیرید. برای چاپ، در نمای «ویرایش روان» خروجی PDF بگیرید. روی گوشی هم می‌توانید نوشته را با راوی لایت بخوانید."><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg>خروجی و چاپ</a>
+        </div>
+        <div class="topic-picker">
+          <svg class="icon" aria-hidden="true"><use href="#i-desktop"/></svg>
+          <select hidden aria-label="انتخاب تصویر از امکانات راوی"></select>
+        </div>
+        <p id="gallery-copy" aria-live="polite" aria-atomic="true">در این نمونه از راوی مک ۲.۴.۱۳، جمله‌ای از گزارش را انتخاب کرده‌ایم. پیشنهاد راوی هوشمند را کنار متن اصلی ببینید و با آن مقایسه کنید.</p>
+      </div>
+      <div class="gallery-stage">
+        <a class="shot" href="./assets/showcase/raavi-mac-full.webp" aria-label="بزرگ‌نمایی تصویر امکانات">
+          <img loading="lazy" decoding="async" width="2200" height="1573" src="./assets/showcase/raavi-mac.webp" alt="جملهٔ انتخاب‌شده دربارهٔ توان پنل خورشیدی، فرمول، نمودار و پیشنهاد راوی هوشمند در نوار سمت راست">
+        </a>
+        <div class="gallery-steps" hidden>
+          <button aria-label="تصویر قبلی"><svg class="icon" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+          <span></span>
+          <button aria-label="تصویر بعدی"><svg class="icon" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+          <button class="gallery-zoom" aria-label="نمای کامل تصویر" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg></button>
+        </div>
+      </div>
+    </section>
+    <section id="download" class="block download">
+      <div class="wrap columns">
+        <div><h2>دانلود راوی</h2>
+          <p>ویندوز ۲.۴.۱۲ و مک ۲.۴.۱۳</p>
+          <p>برای مک با تراشهٔ سری M، نسخهٔ Apple Silicon را بگیرید. اگر نوع پردازنده را نمی‌دانید، نسخهٔ Universal روی هر دو نوع مک اجرا می‌شود.</p>
+          <a class="plain" href="https://raviweb.poorsmile.ir/"><span>استفاده در مرورگر، بدون نصب</span> <svg class="icon" aria-hidden="true"><use href="#i-web"/></svg></a>
+        </div>
+        <div>
+          <p class="note">نسخهٔ مک به <bdi dir="ltr">macOS 12</bdi> یا جدیدتر نیاز دارد. برنامهٔ مک و نصاب ویندوز امضای تأییدشدهٔ ناشر ندارند و ممکن است هنگام نصب هشدار ببینید.</p>
+          <a class="file" href="https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-Setup-2.4.12-x64.exe"><svg class="platform windows" aria-hidden="true"><use href="#i-windows"/></svg><span><bdi dir="ltr">Windows</bdi><small>ویندوز ۶۴ بیتی</small></span><bdi dir="ltr">EXE · 122.4 MB</bdi><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg></a>
+          <a class="file" href="https://dl.gptt.ir/raavi/stable/2.4.13/Raavi-2.4.13-arm64.dmg"><svg class="platform" aria-hidden="true"><use href="#i-mac"/></svg><span><bdi dir="ltr">Apple Silicon</bdi><small>مک با تراشهٔ سری M</small></span><bdi dir="ltr">DMG · 155.5 MB</bdi><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg></a>
+          <a class="file" href="https://dl.gptt.ir/raavi/stable/2.4.13/Raavi-2.4.13-x64.dmg"><svg class="platform" aria-hidden="true"><use href="#i-mac"/></svg><span><bdi dir="ltr">Intel</bdi><small>مک با پردازندهٔ اینتل</small></span><bdi dir="ltr">DMG · 161.8 MB</bdi><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg></a>
+          <a class="file" href="https://dl.gptt.ir/raavi/stable/2.4.13/Raavi-2.4.13-universal.dmg"><svg class="platform" aria-hidden="true"><use href="#i-mac"/></svg><span><bdi dir="ltr">Universal</bdi><small>هر دو نوع مک</small></span><bdi dir="ltr">DMG · 270.8 MB</bdi><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg></a>
+          <details class="more"><summary>نسخه‌های ZIP مک و کدهای بررسی فایل</summary>
+            <div class="links">
+              <a dir="ltr" href="https://dl.gptt.ir/raavi/stable/2.4.13/Raavi-2.4.13-arm64.zip">ZIP · Apple Silicon</a>
+              <a dir="ltr" href="https://dl.gptt.ir/raavi/stable/2.4.13/Raavi-2.4.13-x64.zip">ZIP · Intel</a>
+              <a dir="ltr" href="https://dl.gptt.ir/raavi/stable/2.4.13/Raavi-2.4.13-universal.zip">ZIP · Universal</a>
+              <a dir="ltr" href="https://dl.gptt.ir/raavi/stable/2.4.13/Raavi-2.4.13-arm64.sha256">SHA-256 · Apple Silicon</a>
+              <a dir="ltr" href="https://dl.gptt.ir/raavi/stable/2.4.13/Raavi-2.4.13-x64.sha256">SHA-256 · Intel</a>
+              <a dir="ltr" href="https://dl.gptt.ir/raavi/stable/2.4.13/Raavi-2.4.13-universal.sha256">SHA-256 · Universal</a>
+              <a href="https://dl.gptt.ir/raavi/stable/2.4.12/Raavi-Setup-2.4.12-x64.exe.sha256">کد SHA-256 ویندوز</a>
+            </div>
           </details>
         </div>
-      </dialog>
-
-      <dialog class="support-dialog" data-support-dialog aria-labelledby="support-title">
-        <div class="support-shell">
-          <header class="dialog-bar">
-            <div><span class="dialog-kicker">حمایت داوطلبانه</span><h2 id="support-title">راوی همیشه زنده و رایگان می‌ماند.</h2></div>
-            <button class="dialog-close" type="button" data-support-close aria-label="بستن پنجرهٔ حمایت">×</button>
-          </header>
-          <div class="support-content">
-            <span class="support-heart" aria-hidden="true">♥</span>
-            <p>استفاده از راوی همیشه رایگان می‌ماند. اگر این نرم‌افزار به نوشتن و فکرکردن شما کمک کرده، می‌توانید برای ادامهٔ توسعه، نگهداری و انتشار نسخه‌های بعدی به‌اندازهٔ دلخواه حمایت کنید.</p>
-            <a class="action action-primary support-action" href="https://daramet.com/poorsmile" target="_blank" rel="noopener noreferrer">حمایت از راوی <span aria-hidden="true">↗</span></a>
-            <small>حمایت کاملاً اختیاری است و هیچ قابلیتی پشت پرداخت قرار نمی‌گیرد.</small>
-          </div>
-        </div>
-      </dialog>
-
-      <dialog class="feature-dialog" data-feature-dialog aria-labelledby="feature-title">
-        <div class="dialog-shell">
-          <header class="dialog-bar">
-            <div><span class="dialog-kicker" data-feature-tag></span><h2 id="feature-title" data-feature-title></h2></div>
-            <button class="dialog-close" type="button" data-dialog-close aria-label="بستن توضیح قابلیت">×</button>
-          </header>
-          <div class="dialog-content">
-            <figure class="dialog-media"><img data-feature-image src="" alt="" /></figure>
-            <div class="dialog-copy"><p data-feature-description></p><small>نمای نمایش‌داده‌شده از رابط واقعی راوی است.</small></div>
-          </div>
-        </div>
-      </dialog>
-    </main>
-  </body>
+      </div>
+    </section>
+    <section id="faq" class="wrap block columns">
+      <h2>پرسش‌های رایج</h2>
+      <div class="questions">
+        <details><summary><span>چطور فایل <bdi dir="ltr">.md</bdi> فارسی بخوانم؟</span></summary><p>در راوی «باز کردن فایل» را بزنید و فایل مارک‌داون را انتخاب کنید. فایل‌خوان همین صفحه هم فایل‌های تا یک مگابایت را در مرورگر شما باز می‌کند. پیوندها و توضیح تصاویر را به‌صورت متن می‌بینید. فایل به سرور فرستاده نمی‌شود.<br><button class="open-md" hidden>باز کردن فایل از دستگاه</button></p></details>
+        <details id="connect"><summary>راوی هوشمند را چطور فعال کنم؟</summary><p>در نسخهٔ ویندوز یا مک، «تنظیمات» و سپس «هوش مصنوعی و گفتار» را باز کنید. راهنمای نصب کدکس را دنبال کنید و با حساب ChatGPT وارد شوید. در پنل «راوی هوشمند» درخواستتان را بنویسید یا با کلید <bdi dir="ltr">/</bdi> فرمان‌ها را ببینید. پیش از ارسال، بررسی کنید که متن انتخابی یا کل سند در بخش «زمینه» نمایش داده می‌شود. دسترسی به مدل‌ها به حساب شما بستگی دارد.</p></details>
+        <details><summary>برای اصلاح فارسی به هوش مصنوعی نیاز دارم؟</summary><p>خیر. یکدست کردن «ی» و «ک»، اصلاح نیم‌فاصلهٔ «می» و «نمی» و فاصلهٔ نشانه‌های نگارشی روی دستگاه انجام می‌شود. برای بازنویسی و دریافت پیشنهادهای هوشمند، متن را با تأیید شما به سرویس هوش مصنوعی می‌فرستیم.</p></details>
+        <details><summary>مارک‌داون چیست؟</summary><p>روشی ساده برای قالب‌بندی متن است. مثلاً اگر اول یک خط <bdi dir="ltr">#</bdi> و یک فاصله بگذارید، آن خط به تیتر تبدیل می‌شود. در <a class="open-play" href="#playground">ویرایشگر نمونه</a> امتحان کنید.</p></details>
+        <details><summary>چطور شروع کنم؟</summary><p>در نسخهٔ ویندوز یا مک، «فایل جدید» یا «باز کردن فایل» را بزنید. در مرورگر رایانه، در <a href="https://raviweb.poorsmile.ir/">راوی وب</a> روی «انتخاب پوشه» بزنید و پوشهٔ نوشته‌هایتان را انتخاب کنید. در گوشی، <a href="https://raviweb.poorsmile.ir/light/">راوی لایت</a> را باز کنید و «نوشتهٔ تازه» یا «بازکردن فایل» را بزنید.</p></details>
+        <details><summary>آیا راوی رایگان است؟</summary><p>بله. استفاده از راوی رایگان است و <a href="https://daramet.com/poorsmile">حمایت مالی</a> اختیاری است.</p></details>
+        <details><summary>چطور نوشته‌ام را از این صفحه به راوی ببرم؟</summary><p>در <a class="open-play" href="#playground">ویرایشگر نمونه</a> روی «ذخیرهٔ فایل» بزنید. فایل <bdi dir="ltr">raavi.md</bdi> را در پوشهٔ نوشته‌هایتان بگذارید یا آن را در راوی باز کنید.</p></details>
+        <details><summary>نوشته‌هایم کجا ذخیره می‌شوند؟</summary><p>در نسخهٔ رایانه، فایل‌ها و پیش‌نویس‌ها روی دستگاهتان می‌مانند. پشتیبان‌گیری در گوگل درایو یا پروتون درایو اختیاری است. برای استفاده از پروتون در ویندوز به ابزار Proton Drive CLI هم نیاز دارید. کپی محلی نوشته‌های مهم را نگه دارید. نمونهٔ این صفحه ذخیرهٔ خودکار ندارد. پیش از خروج، نوشته‌تان را دانلود کنید.</p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="#top"><img width="40" height="40" src="./assets/raavi-logo-transparent-128.png" alt=""><svg class="dark-mark" width="40" height="40" aria-hidden="true"><use href="#raavi-dark"/></svg>راوی</a>
+    <a href="./privacy/">حریم خصوصی</a><a href="./CHANGELOG.md">تغییرات نسخه</a>
+    <a href="https://github.com/Poor-smile/RAVI/releases/tag/v2.4.12">گزارش انتشار ۲.۴.۱۲ در گیت‌هاب</a>
+  </footer>
+  <dialog aria-label="نمای بزرگ راوی">
+    <div class="viewer-actions">
+      <button class="tool close" aria-label="بستن تصویر" autofocus><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <button class="magnify" aria-controls="viewer">بزرگ‌نمایی</button>
+    </div>
+    <div id="viewer" dir="ltr" role="region" aria-label="تصویر محیط راوی" tabindex="0"><img alt=""></div>
+  </dialog>
+  <dialog id="book" aria-labelledby="book-name">
+    <div class="book-tools">
+      <bdi id="book-name" dir="auto"></bdi>
+      <button class="tool" id="smaller" aria-label="کوچک‌تر کردن قلم">−</button>
+      <button class="tool" id="larger" aria-label="بزرگ‌تر کردن قلم">+</button>
+      <button class="tool" id="close-book" aria-label="بستن فایل" autofocus><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div id="book-text" tabindex="0" role="region" aria-label="متن فایل مارک‌داون"></div>
+    <div class="book-foot">فایل روی دستگاه شما می‌ماند.<button class="open-md" hidden>فایل دیگر</button></div>
+  </dialog>
+</body>
 </html>
