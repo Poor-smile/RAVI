@@ -4,11 +4,14 @@ import os from "node:os";
 import path from "node:path";
 import { isMainThread } from "node:worker_threads";
 import { runNativeTask } from "./native-task-runner.mjs";
+import { managedCodexPath } from "./managed-codex.mjs";
 
 const MAX_CONTEXT_LENGTH = 480_000;
 const MAX_PROMPT_LENGTH = 24_000;
 const MAX_OUTPUT_LENGTH = 1_200_000;
 const EXECUTION_TIMEOUT_MS = 180_000;
+let macLoginProcess;
+let macLoginFailed = false;
 export const CODEX_CLI_INSTALL_COMMAND =
   "npm install -g @openai/codex@latest";
 
@@ -203,6 +206,16 @@ function commandCandidates(environment = process.env) {
     candidates.push("codex.exe");
   } else {
     candidates.push("codex");
+    // Apps launched from Finder may not inherit the shell PATH.
+    if (process.platform === "darwin") {
+      candidates.push(
+        path.join(os.homedir(), ".local", "bin", "codex"),
+        "/opt/homebrew/bin/codex",
+        "/usr/local/bin/codex",
+      );
+      const managed = managedCodexPath();
+      if (managed) candidates.push(managed);
+    }
   }
   return candidates;
 }
@@ -217,9 +230,23 @@ async function canAccess(candidate) {
   }
 }
 
+function codexEnvironment() {
+  if (process.platform !== "darwin") return process.env;
+  const searchPaths = [
+    process.env.PATH,
+    path.join(os.homedir(), ".local", "bin"),
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    "/usr/bin",
+    "/bin",
+  ].filter(Boolean);
+  return { ...process.env, PATH: searchPaths.join(path.delimiter) };
+}
+
 async function spawnResult(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
+      env: codexEnvironment(),
       cwd: options.cwd,
       windowsHide: true,
       stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
@@ -298,7 +325,15 @@ export async function resolveCodexCommand() {
 }
 
 export async function getCodexConnectionStatus() {
-  if (isMainThread) return runNativeTask("codex-status");
+  if (isMainThread) {
+    const status = await runNativeTask("codex-status");
+    if (status.state === "auth_required" && macLoginProcess) return { state: "auth_waiting" };
+    if (status.state === "auth_required" && macLoginFailed) {
+      macLoginFailed = false;
+      return { state: "connection_error" };
+    }
+    return status;
+  }
   const command = await resolveCodexCommand();
   if (!command) return { state: "cli_missing" };
   try {
@@ -316,6 +351,7 @@ export async function getCodexConnectionStatus() {
 function requestCodexModelList(command) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, ["app-server"], {
+      env: codexEnvironment(),
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -706,6 +742,28 @@ export async function runCodexNarrationDirector(payload) {
 export async function startCodexLogin() {
   const command = await resolveCodexCommand();
   if (!command) return { started: false, state: "cli_missing" };
+  if (process.platform === "darwin") {
+    if (macLoginProcess) return { started: true, state: "auth_waiting" };
+    macLoginFailed = false;
+    return new Promise((resolve) => {
+      const child = spawn(command, ["login"], { env: codexEnvironment(), stdio: "ignore" });
+      macLoginProcess = child;
+      const timer = setTimeout(() => child.kill(), 5 * 60_000);
+      timer.unref();
+      child.once("spawn", () => resolve({ started: true, state: "auth_waiting" }));
+      child.once("error", () => {
+        clearTimeout(timer);
+        macLoginProcess = undefined;
+        resolve({ started: false, state: "connection_error" });
+      });
+      child.once("exit", (code) => {
+        clearTimeout(timer);
+        if (macLoginProcess !== child) return;
+        macLoginProcess = undefined;
+        macLoginFailed = code !== 0;
+      });
+    });
+  }
   try {
     const child = spawn(command, ["login"], {
       detached: true,

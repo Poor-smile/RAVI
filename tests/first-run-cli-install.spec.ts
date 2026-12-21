@@ -14,6 +14,32 @@ async function openCliInstallStep(page: import("@playwright/test").Page) {
   return chatGPTDialog;
 }
 
+test("macOS offers the managed installer and rechecks login without PowerShell", async ({ page }) => {
+  await page.addInitScript(() => {
+    let installed = false;
+    Object.defineProperty(window, "raaviDesktop", {
+      value: {
+        platform: "darwin",
+        onOpenMarkdownFile: () => () => {},
+        rendererReady: () => {},
+        getLocalDocumentSnapshot: async () => null,
+        saveLocalDocumentSnapshot: async () => ({ saved: true }),
+        getCodexConnectionStatus: async () => ({ state: installed ? "auth_required" : "cli_missing" }),
+        installCodexCli: async () => {
+          installed = true;
+          return { started: true };
+        },
+        startCodexLogin: async () => ({ started: true, state: "auth_waiting" }),
+      },
+    });
+  });
+  const dialog = await openCliInstallStep(page);
+  await expect(dialog.locator(".first-run-cli-install-box")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "نصب Codex برای مک" }).click();
+  await dialog.getByRole("button", { name: "ورود با ChatGPT", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "بررسی دوباره" })).toBeEnabled();
+});
+
 test("First Run keeps CLI setup lightweight and uses Material Symbol actions", async ({
   page,
 }) => {

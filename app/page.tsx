@@ -89,6 +89,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -944,6 +945,8 @@ type ReadingResumeNotice = {
 
 export type RaaviDesktopAPI = {
   isDesktop: true;
+  platform?: string;
+  onOpenSettings?: (callback: (category: "general" | "ai") => void) => () => void;
   getLocalDocumentSnapshot: () => Promise<LocalDocumentSnapshot | null>;
   getDocumentSession?: () => Promise<unknown>;
   saveDocumentSession?: (session: unknown) => Promise<{ saved: boolean }>;
@@ -1076,7 +1079,7 @@ export type RaaviDesktopAPI = {
   getCodexModels?: () => Promise<ChatGPTModelList>;
   installCodexCli?: () => Promise<{
     started: boolean;
-    reason?: "unsupported_platform" | "launch_failed";
+    reason?: "unsupported_platform" | "launch_failed" | "install_failed";
   }>;
   startCodexLogin?: () => Promise<{
     started: boolean;
@@ -11828,6 +11831,11 @@ function DesktopWorkspace() {
       { retries: 2 },
     );
   };
+
+  const openSettingsFromMenu = useEffectEvent((category: "general" | "ai") => {
+    openShortcutSettings(undefined, category);
+  });
+  useEffect(() => window.raaviDesktop?.onOpenSettings?.(openSettingsFromMenu), []);
 
   const readingNarration = useReadingNarration({
     active: readingMode,

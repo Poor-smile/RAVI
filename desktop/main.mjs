@@ -3,6 +3,7 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  Menu,
   nativeTheme,
   protocol,
   safeStorage,
@@ -47,10 +48,12 @@ import {
   runCodexPrompt,
   runCodexPersianReview,
   runCodexSmartAnnotations,
+  resolveCodexCommand,
   resetCodexConnection,
   startCodexCliInstall,
   startCodexLogin,
 } from "./codex-cli.mjs";
+import { installManagedCodex, managedCodexPath } from "./managed-codex.mjs";
 import {
   clearStoredAiPreferences,
   readStoredAiPreferences,
@@ -95,6 +98,31 @@ if (
 }
 app.setName("راوی");
 app.setPath("userData", raaviUserDataDirectory);
+const managedCodexRoot = path.join(raaviUserDataDirectory, "codex-runtime");
+if (process.platform === "darwin") process.env.RAAVI_CODEX_MANAGED_ROOT = managedCodexRoot;
+let macCodexInstall;
+
+function installCodexCli() {
+  if (process.platform !== "darwin") return startCodexCliInstall();
+  if (!macCodexInstall) {
+    macCodexInstall = (async () => {
+      try {
+        if (!await resolveCodexCommand()) {
+          if (!managedCodexPath(managedCodexRoot)) {
+            return { started: false, reason: "unsupported_platform" };
+          }
+          await installManagedCodex(managedCodexRoot);
+        }
+        return { started: true };
+      } catch (error) {
+        console.error("Raavi could not install Codex", error);
+        return { started: false, reason: "install_failed" };
+      }
+    })().finally(() => { macCodexInstall = undefined; });
+  }
+  return macCodexInstall;
+}
+
 const firstRunStore = createFirstRunStore(path.join(app.getPath("userData"), "first-run.json"));
 const writingPreferencesPath = path.join(app.getPath("userData"), "writing-preferences.json");
 let writingPreferencesWrite = Promise.resolve();
@@ -141,7 +169,7 @@ function windowIconPath(theme = currentWindowTheme) {
 function applyWindowTheme(theme) {
   currentWindowTheme = theme === "dark" ? "dark" : "light";
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  mainWindow.setIcon(windowIconPath());
+  if (process.platform !== "darwin") mainWindow.setIcon(windowIconPath());
   mainWindow.setBackgroundColor(
     currentWindowTheme === "dark" ? "#141A16" : "#E9E5DC",
   );
@@ -1516,7 +1544,7 @@ function registerDesktopHandlers() {
   trustedIpc.handle("ai:preferences-clear", clearAiPreferences);
   trustedIpc.handle("codex:connection-status", getCodexConnectionStatus);
   trustedIpc.handle("codex:models", getCodexModels);
-  trustedIpc.handle("codex:install-cli", startCodexCliInstall);
+  trustedIpc.handle("codex:install-cli", installCodexCli);
   trustedIpc.handle("codex:start-login", startCodexLogin);
   trustedIpc.handle("codex:reset-connection", resetCodexConnection);
   trustedIpc.handle("codex:run", (_event, payload) => runCodexPrompt(payload));
@@ -1645,7 +1673,7 @@ async function createWindow() {
     frame: false,
     backgroundColor:
       currentWindowTheme === "dark" ? "#141A16" : "#E9E5DC",
-    icon: windowIconPath(),
+    ...(process.platform !== "darwin" ? { icon: windowIconPath() } : {}),
     title: "راوی — Markdown فارسی",
     webPreferences: {
       preload: path.join(desktopDirectory, "preload.cjs"),
@@ -1742,6 +1770,38 @@ if (!hasSingleInstanceLock) {
   registerDesktopHandlers();
 
   app.whenReady().then(async () => {
+    if (process.platform === "darwin") {
+      Menu.setApplicationMenu(Menu.buildFromTemplate([
+        {
+          label: app.name,
+          submenu: [
+            { role: "about" },
+            { type: "separator" },
+            {
+              label: "تنظیمات…",
+              accelerator: "Command+,",
+              click: () => mainWindow?.webContents.send("settings:open", "general"),
+            },
+            {
+              label: "اتصال ChatGPT…",
+              click: () => mainWindow?.webContents.send("settings:open", "ai"),
+            },
+            { type: "separator" },
+            { role: "services" },
+            { type: "separator" },
+            { role: "hide" },
+            { role: "hideOthers" },
+            { role: "unhide" },
+            { type: "separator" },
+            { role: "quit" },
+          ],
+        },
+        { role: "fileMenu" },
+        { role: "editMenu" },
+        { role: "viewMenu" },
+        { role: "windowMenu" },
+      ]));
+    }
     softwareUpdateController = createSoftwareUpdateController({
       currentVersion: app.getVersion(),
       userDataPath: app.getPath("userData"),

@@ -10,6 +10,12 @@ contextBridge.exposeInMainWorld(
   "raaviDesktop",
   Object.freeze({
     isDesktop: true,
+    platform: process.platform,
+    onOpenSettings: (callback) => {
+      const listener = (_event, category) => callback(category);
+      ipcRenderer.on("settings:open", listener);
+      return () => ipcRenderer.removeListener("settings:open", listener);
+    },
     getFirstRunState: () => ipcRenderer.invoke("first-run:get"),
     completeFirstRun: () => ipcRenderer.invoke("first-run:complete"),
     resetFirstRun: () => ipcRenderer.invoke("first-run:reset"),

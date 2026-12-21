@@ -251,15 +251,17 @@ function WelcomeArt() {
 
 function ChatGPTStatusRow({
   state,
+  isMac,
   onLogin,
-  onInstallInPowerShell,
+  onInstall,
   onOpenInstallGuide,
   onRecheck,
   installStarted,
 }: {
   state: FirstRunChatGPTState;
+  isMac: boolean;
   onLogin: () => void;
-  onInstallInPowerShell: () => void;
+  onInstall: () => void;
   onOpenInstallGuide: () => void;
   onRecheck: () => void;
   installStarted: boolean;
@@ -297,7 +299,9 @@ function ChatGPTStatusRow({
   const [title, defaultDescription] = content[state];
   const description =
     state === "cli_missing" && installStarted
-      ? "PowerShell باز شده است؛ پس از پایان نصب، راوی به‌صورت خودکار وضعیت را دوباره بررسی می‌کند."
+      ? isMac
+        ? "راوی در حال دریافت و نصب Codex برای این مک است."
+        : "PowerShell باز شده است؛ پس از پایان نصب، راوی به‌صورت خودکار وضعیت را دوباره بررسی می‌کند."
       : defaultDescription;
   const cliComplete =
     state === "auth_required" ||
@@ -325,8 +329,8 @@ function ChatGPTStatusRow({
           <small>{description}</small>
         </span>
         <span className="first-run-chatgpt-summary-tools">
-          {state === "cli_missing" || state === "connection_error" ? (
-            <button type="button" className="first-run-status-refresh" onClick={onRecheck}>
+          {state === "cli_missing" || state === "connection_error" || (isMac && state === "auth_waiting") ? (
+            <button type="button" className="first-run-status-refresh" disabled={isMac && installStarted} onClick={onRecheck}>
               <RefreshCw size={16} aria-hidden="true" />
               بررسی دوباره
             </button>
@@ -355,7 +359,14 @@ function ChatGPTStatusRow({
         </span>
       </div>
 
-      {state === "cli_missing" ? (
+      {state === "cli_missing" && isMac ? (
+        <div className="first-run-chatgpt-actions">
+          <button type="button" className="is-primary" disabled={installStarted} onClick={onInstall}>
+            {installStarted ? "در حال دریافت و نصب Codex…" : "نصب Codex برای مک"}
+          </button>
+          <button type="button" onClick={onOpenInstallGuide}>راهنمای نصب</button>
+        </div>
+      ) : state === "cli_missing" ? (
         <div className="first-run-cli-install-box" dir="ltr">
           <code className="first-run-install-command">
             {CHATGPT_INSTALL_COMMAND}
@@ -382,7 +393,7 @@ function ChatGPTStatusRow({
             <button
               type="button"
               className="first-run-cli-install-trigger"
-              onClick={onInstallInPowerShell}
+              onClick={onInstall}
               aria-label={installStarted ? "بازکردن دوباره PowerShell" : "نصب CLI در PowerShell"}
               title={installStarted ? "بازکردن دوباره PowerShell" : "نصب CLI در PowerShell"}
             >
@@ -523,6 +534,7 @@ export function FirstRunOnboarding({
   const [chatGPTState, setChatGPTState] =
     useState<FirstRunChatGPTState>(initialChatGPTState);
   const [cliInstallStarted, setCliInstallStarted] = useState(false);
+  const isMac = typeof window !== "undefined" && window.raaviDesktop?.platform === "darwin";
   const initialProviderSelection = useMemo(
     () => firstRunProviderSelection(backupStatus),
     [backupStatus],
@@ -594,7 +606,7 @@ export function FirstRunOnboarding({
           return;
         }
       }
-      if (attempts >= 40) {
+      if (attempts >= (isMac ? 200 : 40)) {
         setChatGPTState("connection_error");
         return;
       }
@@ -605,10 +617,10 @@ export function FirstRunOnboarding({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [chatGPTState, open]);
+  }, [chatGPTState, isMac, open]);
 
   useEffect(() => {
-    if (!open || !cliInstallStarted || chatGPTState !== "cli_missing") return;
+    if (isMac || !open || !cliInstallStarted || chatGPTState !== "cli_missing") return;
     let cancelled = false;
     const poll = async () => {
       try {
@@ -625,7 +637,7 @@ export function FirstRunOnboarding({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [chatGPTState, cliInstallStarted, open]);
+  }, [chatGPTState, cliInstallStarted, isMac, open]);
 
   const effectiveVaultPath = vaultPath || initialVaultPath || "";
   const resume = visitedSteps.has(step);
@@ -695,6 +707,19 @@ export function FirstRunOnboarding({
     const desktop = window.raaviDesktop;
     if (!desktop?.installCodexCli) {
       await openChatGPTInstallGuide();
+      return;
+    }
+    if (isMac) {
+      setCliInstallStarted(true);
+      try {
+        const result = await desktop.installCodexCli();
+        if (!result.started) throw new Error("CODEX_INSTALL_FAILED");
+        await refreshChatGPTConnection();
+      } catch {
+        setChatGPTState("connection_error");
+      } finally {
+        setCliInstallStarted(false);
+      }
       return;
     }
     const result = await desktop.installCodexCli();
@@ -841,8 +866,9 @@ export function FirstRunOnboarding({
                 ) : step === 2 ? (
                   <ChatGPTStatusRow
                     state={chatGPTState}
+                    isMac={isMac}
                     installStarted={cliInstallStarted}
-                    onInstallInPowerShell={() => void installChatGPTCli()}
+                    onInstall={() => void installChatGPTCli()}
                     onLogin={() => void connectChatGPT()}
                     onOpenInstallGuide={() => void openChatGPTInstallGuide()}
                     onRecheck={() => void refreshChatGPTConnection()}

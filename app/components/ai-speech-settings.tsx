@@ -67,10 +67,11 @@ export function AiSpeechSettings({
   onOpenExternal: (url: string) => void;
 }) {
   const desktop = typeof window === "undefined" ? undefined : window.raaviDesktop;
+  const isMac = desktop?.platform === "darwin";
   const [connectionState, setConnectionState] =
     useState<CodexConnectionState>("checking");
   const [connectionBusy, setConnectionBusy] = useState<
-    "checking" | "login" | "reconnect" | null
+    "checking" | "login" | "install" | "reconnect" | null
   >("checking");
   const [connectionError, setConnectionError] = useState("");
   const [cliInstallStarted, setCliInstallStarted] = useState(false);
@@ -192,6 +193,20 @@ export function AiSpeechSettings({
       return;
     }
     setConnectionError("");
+    if (isMac) {
+      setConnectionBusy("install");
+      try {
+        const result = await desktop.installCodexCli();
+        if (!result.started) throw new Error("CODEX_INSTALL_FAILED");
+        await refreshConnection();
+        void refreshModels();
+      } catch {
+        setConnectionError("نصب Codex کامل نشد. اینترنت را بررسی کنید و دوباره نصب را بزنید.");
+      } finally {
+        setConnectionBusy(null);
+      }
+      return;
+    }
     const result = await desktop.installCodexCli();
     if (result.started) {
       setCliInstallStarted(true);
@@ -238,7 +253,9 @@ export function AiSpeechSettings({
     if (!desktop?.resetCodexConnection || !desktop.startCodexLogin) return;
     if (
       !window.confirm(
-        "اتصال فعلی ChatGPT قطع و صفحهٔ ورود دوباره باز شود؟ فایل‌ها، مدل‌های گفتاری و تنظیمات دیگر باقی می‌مانند.",
+        isMac
+          ? "از حساب مشترک ChatGPT در Codex خارج می‌شوید و صفحهٔ ورود دوباره باز می‌شود. اتصال ابزارهای دیگری که از همین ورود استفاده می‌کنند هم قطع می‌شود."
+          : "اتصال فعلی ChatGPT قطع و صفحهٔ ورود دوباره باز شود؟ فایل‌ها، مدل‌های گفتاری و تنظیمات دیگر باقی می‌مانند.",
       )
     ) {
       return;
@@ -261,7 +278,7 @@ export function AiSpeechSettings({
       setConnectionState("auth_waiting");
     } catch {
       setConnectionState("connection_error");
-      setConnectionError("اتصال دوباره کامل نشد؛ ChatGPT را ببندید و دوباره تلاش کنید.");
+      setConnectionError("اتصال دوباره کامل نشد. وضعیت اتصال را دوباره بررسی کنید.");
     } finally {
       setConnectionBusy(null);
     }
@@ -299,6 +316,7 @@ export function AiSpeechSettings({
           <div>
             <strong id="chatgpt-connection-title">اتصال ChatGPT</strong>
             <p>راوی همهٔ درخواست‌های هوشمند را با حساب ChatGPT شما اجرا می‌کند.</p>
+            {isMac && <p>راوی ورود موجود در Codex را شناسایی می‌کند. برای ورود تازه، مرورگر پیش‌فرض مک باز می‌شود.</p>}
           </div>
         </div>
       </section>
@@ -368,7 +386,17 @@ export function AiSpeechSettings({
             ورود با ChatGPT
           </span>
         </div>
-        {connectionState === "cli_missing" ? (
+        {connectionState === "auth_waiting" && isMac && (
+          <p role="status">ورود را در مرورگر کامل کنید و به راوی برگردید.</p>
+        )}
+        {connectionState === "cli_missing" && isMac ? (
+          <div className="ai-engine-actions">
+            <button type="button" className="is-primary" disabled={connectionBusy !== null} onClick={() => void installCli()}>
+              {connectionBusy === "install" ? "در حال دریافت و نصب Codex…" : "نصب Codex برای مک"}
+            </button>
+            <button type="button" onClick={() => onOpenExternal(CHATGPT_INSTALL_GUIDE)}>راهنمای نصب</button>
+          </div>
+        ) : connectionState === "cli_missing" ? (
           <div className="ai-cli-install-detail">
             <div className="ai-cli-install-box" dir="ltr">
               <code>{CHATGPT_INSTALL_COMMAND}</code>
