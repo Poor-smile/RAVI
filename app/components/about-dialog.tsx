@@ -630,6 +630,7 @@ export function AboutDialog({
             از هوش مصنوعی، زمینهٔ درخواست به سرویس متصل ارسال می‌شود؛ پشتیبان‌گیری
             ابری نیز تنها با فعال‌کردن آن انجام می‌شود.
           </p>
+          <p>توسعه‌دهندهٔ راوی · <bdi dir="ltr">Hossien Pouresmaeil</bdi></p>
         </section>
 
         <section className="about-section" aria-labelledby="about-features-title">
