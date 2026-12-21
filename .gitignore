@@ -52,7 +52,6 @@ next-env.d.ts
 /dist-tauri/
 /src-tauri/target/
 /.deploy-raavi-web/
-/.deploy-raavi-publish/downloads/
 /.codex-video-review/
 /.artifacts/
 /.codex-release-stage-*/
@@ -65,8 +64,16 @@ next-env.d.ts
 /tmp/
 /artifacts/
 /electron-dist-*/
-/landing/downloads/*.exe
 /build/google-oauth-client-id.txt
 /build/google-oauth-client-secret.txt
 /docs/exec-*.png
 /*.fig
+
+# Generated distributions and local staging
+/.deploy-raavi-publish/
+/landing/downloads/
+/raavi-landing-wordpress.zip
+/raavi-web-cpanel.zip
+/src-tauri/gen/schemas/*
+!/src-tauri/gen/schemas/desktop-schema.json
+/.impeccable/critique/
