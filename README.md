@@ -1,5 +1,7 @@
 # راوی
 
+توسعه‌دهندهٔ راوی · [Hossien Pouresmaeil](https://github.com/Poor-smile)
+
 ویور و ویرایشگر سبک Markdown فارسی با چیدمان راست‌به‌چپ و فونت IRANSansX.
 
 ## امکانات

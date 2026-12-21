@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,9 +42,11 @@ await mkdir(outputRoot, { recursive: true });
 await cp(join(sourceRoot, "assets"), join(outputRoot, "assets"), {
   recursive: true,
 });
-await cp(join(sourceRoot, "downloads"), join(outputRoot, "downloads"), {
-  recursive: true,
-});
+// Include locally staged downloads only when packaging for self-hosting.
+const downloads = join(sourceRoot, "downloads");
+if (existsSync(downloads)) {
+  await cp(downloads, join(outputRoot, "downloads"), { recursive: true });
+}
 await Promise.all([
   writeFile(join(outputRoot, "index.html"), bundledHtml, "utf8"),
   cp(join(sourceRoot, "style.css"), join(outputRoot, "style.css")),

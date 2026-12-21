@@ -51,3 +51,12 @@ next-env.d.ts
 /src-tauri/target/
 /.deploy-raavi-web/
 /.codex-video-review/
+
+# Generated distributions and local staging
+/.deploy-raavi-publish/
+/landing/downloads/
+/raavi-landing-wordpress.zip
+/raavi-web-cpanel.zip
+/src-tauri/gen/schemas/*
+!/src-tauri/gen/schemas/desktop-schema.json
+/.impeccable/critique/
