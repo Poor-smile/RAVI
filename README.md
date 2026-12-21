@@ -4,6 +4,8 @@
 
 <h1>راوی</h1>
 
+<sub>توسعه‌دهندهٔ راوی · <a href="https://github.com/Poor-smile"><bdi dir="ltr">Hossien Pouresmaeil</bdi></a></sub>
+
 **مارک‌داون فارسی بخوانید و بنویسید و با راوی هوشمند بازبینی کنید.**
 
 [دانلود راوی](https://ravi.poorsmile.ir/#download) · [دموی تعاملی](https://ravi.poorsmile.ir/#demo) · [نسخهٔ وب](https://raviweb.poorsmile.ir/) · [راوی لایت](https://raviweb.poorsmile.ir/light/)

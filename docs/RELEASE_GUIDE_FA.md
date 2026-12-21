@@ -648,7 +648,7 @@ $notes.version
 ```powershell
 Copy-Item CHANGELOG.md landing\CHANGELOG.md -Force
 node scripts/package-landing.mjs
-python scripts\write_zip.py .deploy-raavi-publish raavi-landing-wordpress.zip
+python scripts\write_zip.py release/landing raavi-landing-wordpress.zip
 ```
 
 خروجی:
