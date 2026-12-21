@@ -4,7 +4,7 @@
   "productName": "راوی",
   "desktopName": "ir.raavi.markdown",
   "description": "ویور و ویرایشگر دسکتاپ Markdown فارسی",
-  "author": "Raavi",
+  "author": "Hossien Pouresmaeil (https://github.com/Poor-smile)",
   "homepage": "https://ravi.poorsmile.ir",
   "main": "desktop/main.mjs",
   "private": true,
@@ -175,7 +175,7 @@
       "category": "Office",
       "synopsis": "Persian Markdown viewer and editor",
       "description": "A local-first Persian Markdown viewer and editor with RTL/LTR handling, portable annotations, and Mermaid diagrams.",
-      "maintainer": "Raavi",
+      "maintainer": "Hossien Pouresmaeil <150591174+Poor-smile@users.noreply.github.com>",
       "vendor": "Raavi",
       "mimeTypes": [
         "text/markdown"

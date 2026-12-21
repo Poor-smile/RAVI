@@ -59,3 +59,12 @@ next-env.d.ts
 /.tmp/
 /tmp/
 /*.fig
+
+# Generated distributions and local staging
+/.deploy-raavi-publish/
+/landing/downloads/
+/raavi-landing-wordpress.zip
+/raavi-web-cpanel.zip
+/src-tauri/gen/schemas/*
+!/src-tauri/gen/schemas/desktop-schema.json
+/.impeccable/critique/

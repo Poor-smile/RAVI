@@ -27,7 +27,7 @@
 
 `0C363E8F39D479F4B983A7C5DFA8B43D40DE3039B8F0FA98FBF7D168AA59BCA2`
 
-نسخهٔ رسمی Windows x64 با Electron و نصب‌کنندهٔ NSIS در مسیر `downloads/Raavi-Setup-2.0.0-x64.exe` منتشر شده است. SHA256 این فایل:
+نسخهٔ رسمی Windows x64 با Electron و نصب‌کنندهٔ NSIS در [GitHub Releases](https://github.com/Poor-smile/RAVI/releases/download/v2.0.0/Raavi-Setup-2.0.0-x64.exe) منتشر شده است. SHA256 این فایل:
 
 `FD196BB7BC8978820EA402B4C7924076FCFE5D8A487C6F648FF8692356CD44E0`
 

@@ -2,7 +2,7 @@
 name = "raavi"
 version = "1.5.2"
 description = "Persian Markdown viewer and editor"
-authors = ["Raavi"]
+authors = ["Hossien Pouresmaeil"]
 edition = "2024"
 
 [lib]

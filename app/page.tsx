@@ -553,7 +553,7 @@ function detectDesktopInstallRecommendation(): DesktopInstallRecommendation {
       description:
         "برای اتصال پوشه‌ها و دسترسی سریع‌تر به نوشته‌ها، نسخه Windows را روی همین دستگاه نصب کنید.",
       actionLabel: "دانلود برای Windows",
-      href: `https://ravi.poorsmile.ir/downloads/Raavi-Setup-${packageMetadata.version}-x64.exe`,
+      href: `https://github.com/Poor-smile/RAVI/releases/download/v${packageMetadata.version}/Raavi-Setup-${packageMetadata.version}-x64.exe`,
     };
   }
 

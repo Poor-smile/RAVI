@@ -480,6 +480,7 @@ export function AboutDialog({
             فقط زمانی خودش را نشان می‌دهد که برای ویرایش، مرور فصل‌ها یا
             بازبینی متن به آن نیاز دارید.
           </p>
+          <p>توسعه‌دهندهٔ راوی · <bdi dir="ltr">Hossien Pouresmaeil</bdi></p>
         </section>
 
         <section className="about-section" aria-labelledby="about-features-title">
