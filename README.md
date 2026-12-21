@@ -1,5 +1,7 @@
 # راوی
 
+توسعه‌دهندهٔ راوی · [Hossien Pouresmaeil](https://github.com/Poor-smile)
+
 ویور و ویرایشگر Markdown فارسی با چیدمان راست‌به‌چپ و فونت IRANSansX.
 
 ## راوی دسکتاپ ۲.۴.۱۲ — ۲۹ آذر ۱۴۰۵
